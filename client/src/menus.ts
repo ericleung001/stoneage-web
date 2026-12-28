@@ -22,6 +22,7 @@ import { AiWindow } from "./aisetting.ts";
 import { GmWindow } from "./gm.ts";
 import { QuestWindow } from "./quests.ts";
 import { album } from "./album.ts";
+import { TOUCH_STRINGS, coarsePointer, resolveTouchEnabled, touchLang } from "./touch.ts";
 
 // 原版图号（anim_tbl.h，按 VER25_RELEASE 求值）
 const CG = {
@@ -58,12 +59,13 @@ export interface Settings {
   showExp: boolean;    // 系统菜单「经验显示」：打完在聊天栏写得到的经验（menu.cpp 经验开关）
   names: boolean;      // F11：头顶名字（nameOverTheHeadFlag；原版预设关，这里预设开）
   mapArt: boolean;     // 地图窗口与小地图用地块 / 建筑的图画（实景），关掉是平均色的色块
+  touchControls: boolean | null; // 手機/平板虛擬搖桿+按鈕：null = 自動（觸控裝置開、桌面關），玩家手動開關後記住
 }
 
 const DEFAULTS: Settings = {
   chatLines: 6, chatColor: 0, voice: 3, bgmVolume: 15, bgmPitches: {}, seVolume: 15,
   stereo: true, mute: false, smoothCursor: false, hideOthers: false, autoBattle: false, quickBattle: false, minimap: false,
-  showExp: true, names: true, mapArt: true,
+  showExp: true, names: true, mapArt: true, touchControls: null,
 };
 const KEY = "sa.settings";
 
@@ -734,13 +736,19 @@ export class Menus {
 
   // systemWndNo 6：滑鼠设定。正常 = 原版游戏光标；平滑 = 系统光标（原版说明"两色的滑鼠游标，反应较快"）
   private mouseWnd() {
-    const wx = (800 - 3 * 64) / 2, wy = (600 - 4 * 48) / 2;
-    this.frameWnd(wx, wy, 3, 4, CG.WND_TITLE_MOUSE);
+    const wx = (800 - 3 * 64) / 2, wy = (600 - 5 * 48) / 2;
+    this.frameWnd(wx, wy, 3, 5, CG.WND_TITLE_MOUSE);
     const x = wx + 38;
     let y = wy + 56;
     this.ui.text(x, y, "◆  游标设定  ◆", FONT.YELLOW); y += 40;
     if (this.item(x, y, settings.smoothCursor ? "     平  滑     " : "     正  常     ", "mouse-mode")) { settings.smoothCursor = !settings.smoothCursor; this.changed(); }
     if (this.ui.hovered("mouse-mode")) this.ui.bottomLine = settings.smoothCursor ? "普通的滑鼠游标。" : "两色的滑鼠游标，反应较快。";
+    y += 40;
+    // 手機/平板虛擬搖桿+按鈕開關（touch.ts）：未手動設定時觸控裝置預設開；這裡顯示目前生效狀態，點按即切換並記住
+    const touchOn = resolveTouchEnabled(settings.touchControls, coarsePointer());
+    const ts = TOUCH_STRINGS[touchLang()];
+    if (this.item(x - 14, y, touchOn ? `  ${ts.on}  ` : `  ${ts.off}  `, "touch-mode")) { settings.touchControls = !touchOn; this.changed(); }
+    if (this.ui.hovered("touch-mode")) this.ui.bottomLine = "手機及平板的虛擬搖桿與動作按鈕，可隨時開關。";
     y += 40;
     if (this.item(x, y, "    回上一页    ", "mouse-back", FONT.AQUA)) this.go("main");
   }

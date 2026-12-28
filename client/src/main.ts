@@ -16,6 +16,7 @@ import { BattleScreen } from "./battle.ts";
 import { Shop } from "./shop.ts";
 import { PetSkillShop, drawPetSelect } from "./petshop.ts";
 import { loadAi } from "./ai.ts";
+import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { AiMemory } from "./aismart.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
@@ -48,6 +49,17 @@ function battleBgm(boss: boolean, floor: number, fieldBgm: number): number {
 const mouse = new Mouse();
 mouse.attach(canvas);
 const ui = new Ui(assets, mouse);
+// 手機/平板觸控層（touch.ts）：搖桿方向在 FieldScreen.frame 併入 wantDir，按鈕觸發既有動作；
+// 是否顯示由設定 settings.touchControls 決定（null = 觸控裝置自動開），只在遊戲畫面出現
+const touch = new TouchControls(canvas.parentElement!, {
+  confirm: () => { if (screen instanceof FieldScreen) screen.touchConfirm(); },
+  cancel: () => { if (screen instanceof FieldScreen) screen.touchCancel(); },
+  system: () => { if (screen instanceof FieldScreen) screen.touchSystem(); },
+  chat: () => { if (screen instanceof FieldScreen) screen.touchChat(); },
+  auto: () => { if (screen instanceof FieldScreen) screen.touchAuto(); },
+});
+function applyTouchSetting() { touch.setEnabled(resolveTouchEnabled(settings.touchControls, coarsePointer())); }
+applyTouchSetting();
 
 // ---------------------------------------------------------------------------
 // 游戏内时间与昼夜调色板（handletime.cpp）：一个 SA 日 = 5400 秒，分 1024「时」；
@@ -619,7 +631,7 @@ class FieldScreen implements Screen {
       pendingBattle = null;
       app.go(new CharSelectScreen(app));
     },
-    settingsChanged: () => { if (field) { field.hideOthers = settings.hideOthers; field.showNames = settings.names; } applyCursor(); audio.apply(); },
+    settingsChanged: () => { if (field) { field.hideOthers = settings.hideOthers; field.showNames = settings.names; } applyCursor(); applyTouchSetting(); audio.apply(); },
     field: () => field,
     assets, root: ASSETS,
     family: (text) => app.net?.send({ t: "Family", text }),
@@ -704,6 +716,39 @@ class FieldScreen implements Screen {
     });
     setTimeout(() => this.input?.focus(), 0);
   }
+
+  // ---- 觸控按鈕（touch.ts）：全部對應既有鍵盤/滑鼠動作，不新增協議 ----
+  /** 確定：聊天輸入中 = 送出；有對話框 = Enter；否則與面前一格互動（NPC/地上寵物說話、地上物品撿起） */
+  touchConfirm() {
+    if (this.input) { this.sendChat(); return; }
+    if (modal || battle) { keyPressed.add("Enter"); return; }
+    const f = field, s = f?.self;
+    if (!f || !s || s.moving(performance.now())) return;
+    const fx = s.x + MOVE[s.dir][0], fy = s.y + MOVE[s.dir][1];
+    for (const a of f.actors.values()) {
+      if (a.x !== fx || a.y !== fy) continue;
+      if (a.kind === "npc" || a.kind === "pet") { app.net?.send({ t: "Talk", id: a.id }); return; }
+      if (a.kind === "item" || a.kind === "gold") { app.net?.send({ t: "PickUp", dir: s.dir }); return; }
+    }
+    // 面前沒東西：撿自己腳下的（右鍵點自己格的等價操作）
+    for (const a of f.actors.values()) {
+      if (a.x === s.x && a.y === s.y && (a.kind === "item" || a.kind === "gold" || a.kind === "pet")) {
+        app.net?.send({ t: "PickUp", dir: -1 });
+        return;
+      }
+    }
+  }
+  /** 取消：關聊天輸入 / Esc（關窗口、開系統選單同鍵盤一致）+ 停下點擊移動 */
+  touchCancel() {
+    if (this.input) { this.input.remove(); this.input = null; return; }
+    if (field) field.target = null;
+    this.talkTarget = null;
+    this.moveMode = false;
+    keyPressed.add("Escape");
+  }
+  touchSystem() { if (!modal && !battle && !this.input) this.menus.toggleSystem(); }
+  touchChat() { if (battle) return; if (!modal && !this.input) this.openChatInput(); else this.input?.focus(); }
+  touchAuto() { this.menus.toggleAuto(); }
 
   showDuelResult(delta: number, dp: number) { this.menus.showDuelResult(delta, dp); }
   showResult(m: S2CBattleEnd) {
@@ -804,7 +849,10 @@ class FieldScreen implements Screen {
     // Ctrl+R：把上次密语的对象填进输入行（原版 chat.cpp 的 JOY_CTRL_R）
     if (keyPressed.has("Ctrl+r") && !modal && !this.input && lastTell) this.openChatInput(`/tell ${lastTell} `);
     f.locked = this.menus.vendor.open || !!f.self?.vendor; // 摆着摊 / 看着摊位不能走（iOnStreetVendor）
-    f.wantDir = this.input || battle ? -1 : keyDir(); // 快速战斗中留在地图画面，但不能走
+    // 方向鍵優先，其次觸控搖桿；兩者都走 Field.update 的步速節奏，不會比鍵盤快。推搖桿即取消點擊移動目標
+    const kd = keyDir();
+    f.wantDir = this.input || battle ? -1 : kd >= 0 ? kd : modal ? -1 : touch.dir;
+    if (touch.dir >= 0 && !battle && !modal && !this.input) { f.target = null; this.talkTarget = null; this.moveMode = false; }
     this.encountFrame(f, now);
 
     // 鼠标操作（原版 map.cpp moveProc / drawGrid / turnAround）
@@ -973,6 +1021,8 @@ const CLOSE_SE_DELAY = 250;
 
 function frame(now: number) {
   const workAt = performance.now();
+  touch.setInField(screen instanceof FieldScreen);
+  touch.setAuto(settings.autoBattle);
   ui.begin();
   if (!(screen instanceof FieldScreen) && !battle) updatePalette(now, 0); // 登录画面固定用 0 号调色板（PaletteChange(DEF_PAL)）
   try {
