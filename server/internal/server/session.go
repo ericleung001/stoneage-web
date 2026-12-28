@@ -699,6 +699,8 @@ func (s *session) handleWorld(m proto.Message) {
 		w.PartyRequest(id, m.Request)
 	case *proto.PartyKick:
 		w.PartyKick(id, m.Slot)
+	case *proto.PartyFinder:
+		w.PartyFinder(id, m)
 	case *proto.Vendor:
 		w.Vendor(id, m.Cmd, m.Title, m.Kinds, m.Slots, m.Prices)
 	case *proto.BattleHelp:

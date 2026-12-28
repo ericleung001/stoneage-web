@@ -27,7 +27,7 @@ const (
 	fsParty     = 1 << 0
 	fsDuel      = 1 << 1
 	fsPartyChat = 1 << 2
-	fsTell      = 1 << 5 // CHAR_ISTELL：密语频道（PC_ETCFLAG_CHAT_TELL）
+	fsTell      = 1 << 5  // CHAR_ISTELL：密语频道（PC_ETCFLAG_CHAT_TELL）
 	fsAllServ   = 1 << 11 // 星球频道（PC_ETCFLAG_ALL_SERV，客户端 ETC.ALL_SERV）：关掉就收不到
 	fsCard      = 1 << 3
 	fsTrade     = 1 << 4
@@ -221,6 +221,7 @@ func (w *World) joinPartyMain(e, leader *entity) {
 		}
 	}
 	w.sysMsg(e, "加入团队！", colorYellow)
+	w.pfOnJoin(e) // 招募板收尾：取消他申请中的招募；变成队员时关闭自己挂着的招募
 }
 
 // partyMember 是 "N<k>" 字串。

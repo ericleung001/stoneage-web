@@ -262,6 +262,29 @@ type PetResult struct {
 	Level   int    `json:"level,omitempty"`
 }
 
+type PartyListing struct {
+	ID          int    `json:"id,omitempty"`
+	LeaderID    int    `json:"leaderId,omitempty"`
+	LeaderName  string `json:"leaderName,omitempty"`
+	LeaderLevel int    `json:"leaderLevel,omitempty"`
+	Purpose     string `json:"purpose,omitempty"`
+	MinLevel    int    `json:"minLevel,omitempty"`
+	MaxLevel    int    `json:"maxLevel,omitempty"`
+	Members     int    `json:"members,omitempty"`
+	FloorName   string `json:"floorName,omitempty"`
+	ExpiresIn   int    `json:"expiresIn,omitempty"`
+	Mine        bool   `json:"mine,omitempty"`
+	Applied     bool   `json:"applied,omitempty"`
+}
+
+type PartyApplicant struct {
+	CharID    int    `json:"charId,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Level     int    `json:"level,omitempty"`
+	FloorName string `json:"floorName,omitempty"`
+	SameFloor bool   `json:"sameFloor,omitempty"`
+}
+
 type SetFlags struct {
 	Flags int `json:"flags,omitempty"`
 }
@@ -334,6 +357,18 @@ type PartyKick struct {
 }
 
 func (*PartyKick) MsgType() string { return "PartyKick" }
+
+type PartyFinder struct {
+	Cmd      string `json:"cmd,omitempty"`
+	ID       int    `json:"id,omitempty"`
+	Purpose  string `json:"purpose,omitempty"`
+	MinLevel int    `json:"minLevel,omitempty"`
+	MaxLevel int    `json:"maxLevel,omitempty"`
+	Target   int    `json:"target,omitempty"`
+	Accept   bool   `json:"accept,omitempty"`
+}
+
+func (*PartyFinder) MsgType() string { return "PartyFinder" }
 
 type Vendor struct {
 	Cmd    string `json:"cmd,omitempty"`
@@ -814,6 +849,13 @@ type PartyMember struct {
 
 func (*PartyMember) MsgType() string { return "PartyMember" }
 
+type PartyFinderBoard struct {
+	Listings   []PartyListing   `json:"listings,omitempty"`
+	Applicants []PartyApplicant `json:"applicants,omitempty"`
+}
+
+func (*PartyFinderBoard) MsgType() string { return "PartyFinderBoard" }
+
 type ObjMark struct {
 	ID     int    `json:"id,omitempty"`
 	Leader bool   `json:"leader,omitempty"`
@@ -1203,6 +1245,8 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &Party{}
 	case "PartyKick":
 		m = &PartyKick{}
+	case "PartyFinder":
+		m = &PartyFinder{}
 	case "Vendor":
 		m = &Vendor{}
 	case "BattleHelp":

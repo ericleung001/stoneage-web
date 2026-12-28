@@ -22,6 +22,7 @@ import type { Assets } from "./assets.ts";
 import { AiWindow } from "./aisetting.ts";
 import { GmWindow } from "./gm.ts";
 import { QuestWindow } from "./quests.ts";
+import { PartyFinderWindow } from "./partyfinder.ts";
 import { album } from "./album.ts";
 import { TOUCH_STRINGS, coarsePointer, resolveTouchEnabled, touchLang } from "./touch.ts";
 
@@ -131,6 +132,7 @@ export interface MenuHost {
   questReq(): void;                             // 任务日志（QuestReq，打开任务窗口时要一次）
   vendor(cmd: string, title: string, kinds: number[], slots: number[], prices: number[]): void; // 摆摊（Vendor）
   partyKick(slot: number): void;                // 状态窗口队伍页的踢人（lssproto_KTEAM_send）
+  partyFinder(cmd: string, id: number, purpose: string, minLevel: number, maxLevel: number, target: number, accept: boolean): void; // 组队招募板（PartyFinder）
   accountReq(): void;                           // 系统窗口"个人信息"：要账号资料（AccountInfoReq）
   changePassword(old: string, password: string): void; // 明文，经 WSS 送出
   changeSecret(password: string, secret: string): void;
@@ -171,6 +173,7 @@ export class Menus {
   readonly quests: QuestWindow;
   readonly mapWnd: MapWindow;
   readonly vendor: VendorWindow;
+  readonly partyFinder: PartyFinderWindow;
 
   constructor(ui: Ui, host: MenuHost) {
     this.ui = ui; this.host = host;
@@ -203,6 +206,15 @@ export class Menus {
       chat: (t, c) => host.chat(t, c),
     });
     this.quests = new QuestWindow({ ui, chat: (t, c) => host.chat(t, c), se: (no) => host.uiSe(no), refresh: () => host.questReq() });
+    this.partyFinder = new PartyFinderWindow({
+      ui, canvas: host.canvas, chat: (t, c) => host.chat(t, c),
+      send: (cmd, id, purpose, min, max, target, accept) => host.partyFinder(cmd, id, purpose, min, max, target, accept),
+      partyState: () => {
+        const party = host.party();
+        if (!party.some((p) => p !== null)) return "solo";
+        return party[0]?.id === host.selfId() ? "leader" : "follower";
+      },
+    });
     this.actions = new ActionWindow({ ui, act: (no) => host.action(no), emote: (spr) => host.emote(spr) });
     this.family = new FamilyWindow({
       ui, canvas: host.canvas, send: (t) => host.family(t), reply: (w, b, d) => host.fmReply(w, b, d), chat: (t, c) => host.chat(t, c),
@@ -234,13 +246,13 @@ export class Menus {
   /** 有窗口开着（CheckMenuFlag 等：这时画面上方的按钮不画） */
   windowOpen(): boolean {
     return this.statusOpen || this.mapOpen || this.systemOpen || this.petWnd.open || this.items.open || album.open
-      || this.actions.open || this.trade.open || this.ai.open || this.mail.open || this.family.open || this.gm.open || this.quests.open || this.vendor.open;
+      || this.actions.open || this.trade.open || this.ai.open || this.mail.open || this.family.open || this.gm.open || this.quests.open || this.vendor.open || this.partyFinder.open;
   }
 
   /** 开着几个窗口（主程序按它的增减放开窗口 202 / 关窗口 203 的声音） */
   openCount(): number {
     return [this.statusOpen, this.mapOpen, this.systemOpen, this.petWnd.open, this.items.open, album.open, this.actions.open,
-      this.trade.open, this.ai.open, this.mail.open, this.family.open, this.gm.open, this.quests.open, this.vendor.open].filter(Boolean).length;
+      this.trade.open, this.ai.open, this.mail.open, this.family.open, this.gm.open, this.quests.open, this.vendor.open, this.partyFinder.open].filter(Boolean).length;
   }
 
   // 原版 menu.cpp：打开道具窗口时关掉地图（MenuToggleFlag &= ~JOY_CTRL_M），打开地图时关掉道具窗口（&= ~JOY_CTRL_I）
@@ -248,7 +260,9 @@ export class Menus {
 
   // 原版：打开状态（Ctrl+S）、宠物（Ctrl+P）、系统（Esc）窗口时 MenuToggleFlag &= JOY_CTRL_I | JOY_CTRL_M，
   // 只留下道具与地图窗口，其他窗口和战斗结果窗口（BattleResultWndFlag）都关掉，所以这三个窗口互斥
-  private closeOthers() { this.statusOpen = false; this.systemOpen = false; this.petWnd.close(); this.result = null; album.open = false; this.quests.open = false; }
+  private closeOthers() { this.statusOpen = false; this.systemOpen = false; this.petWnd.close(); this.result = null; album.open = false; this.quests.open = false; this.partyFinder.close(); }
+  /** 画面上方的「组队招募」钮：招募板窗口，和状态 / 宠物 / 系统窗口一样互斥 */
+  togglePartyFinder() { const open = !this.partyFinder.open; if (open) this.closeOthers(); this.partyFinder.toggle(); }
   /** 画面上方的"任务查询"钮：任务窗口，和状态 / 宠物 / 系统窗口一样互斥 */
   toggleQuests() { const open = !this.quests.open; if (open) this.closeOthers(); this.quests.toggle(); }
   // 相簿（Ctrl+A / 任务栏）：打开时关掉道具与地图以外的窗口（MenuToggleFlag &= JOY_CTRL_I | JOY_CTRL_M）
@@ -259,7 +273,7 @@ export class Menus {
   toggleSystem() { const open = !this.systemOpen; if (open) this.closeOthers(); this.systemOpen = open; this.go("main"); }
 
   /** 离开地图画面（进战斗、登出）：拿掉宠物改名的 DOM 输入框 */
-  leave() { this.petWnd.leave(); this.gm.leave(); this.vendor.close(false); this.removeAccountBoxes(); }
+  leave() { this.petWnd.leave(); this.gm.leave(); this.vendor.close(false); this.partyFinder.leave(); this.removeAccountBoxes(); }
 
   /** 战斗胜利后的结果窗口（menu.cpp BattleResultWndFlag），RESULT_WND_CLOSE_TIME 300 帧后自动关闭 */
   showResult(name: string, exp: number, lvUp: boolean, items: string[], pets: ResultPet[] = []) {
@@ -308,6 +322,7 @@ export class Menus {
     this.mail.frame(this.rects);
     this.family.frame(this.rects, this.host.esc());
     this.quests.frame(this.rects, this.host.esc());
+    this.partyFinder.frame(this.rects, this.host.esc());
     this.vendor.frame(this.rects, this.host.esc());
     this.gm.frame(this.rects, this.host.esc());
   }
