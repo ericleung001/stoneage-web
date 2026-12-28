@@ -236,7 +236,7 @@ export class LoginScreen implements Screen {
 
   frame() {
     const ui = this.app.ui;
-    ui.coverImage(CG.ID_PASS); // 既有登入背景 cover 填滿，唔變形
+    ui.coverImage(CG.CHR_MAKE_SEL_BG); // 乾淨村莊背景 cover 填滿：舊 ID_PASS 圖燒咗帳號/密碼/OK/Quit 舊 UI，手機比例 cover 裁切會露晒出嚟走位
     ui.withOrigin(0, () => {
       // 海報式暗角襯底，令左右兩欄文字可讀
       ui.box(0, 0, VIEW_W, 600, "rgba(10,16,10,0.28)", true);
@@ -526,7 +526,7 @@ export class CharSelectScreen implements Screen {
 
   frame() {
     const ui = this.app.ui, ix = OX, iy = OY;
-    ui.coverImage(CG.CHR_SEL_BG);
+    ui.nativeImage(CG.CHR_SEL_BG); // 原生置中：燒入標籤跟 640+OFFSET 座標對齊，唔好 cover 放大漂移
     const pages = Math.max(1, Math.ceil(Math.max(this.app.maxChars, this.app.chars.length) / 2));
     charPage = Math.min(charPage, pages - 1);
     if (pages > 1) {
@@ -673,7 +673,7 @@ export class MakeEditScreen implements Screen {
   frame() {
     const ui = this.app.ui, st = this.st, body = this.make.body;
     const P = (x: number, y: number): [number, number] => [x + OX, y + OY];
-    ui.coverImage(CG.CHR_MAKE_BG);
+    ui.nativeImage(CG.CHR_MAKE_BG); // 同選角：640 座標畫面，背景原生置中對齊
     ui.image(body === 0 || body === 6 ? CG.CHR_MAKE_NOSE_SEL : CG.CHR_MAKE_EYE_SEL, ...P(320, 240));
     ui.image(this.face, ...P(93, 172));
     // 长相：第 0 行眼睛（豆丁两种为鼻子），第 1 行嘴巴，各 0..4 循环
@@ -752,7 +752,7 @@ export class HomeTownScreen implements Screen {
 
   frame() {
     const ui = this.app.ui;
-    ui.coverImage(CG.CHR_MAKE_SEL2_BG);
+    ui.nativeImage(CG.CHR_MAKE_SEL2_BG); // 同選角：640 座標畫面，背景原生置中對齊
     let hot = -1;
     for (let i = 0; i < 4; i++) {
       // 四个村名图都以画面中心为锚点，本身就是热区

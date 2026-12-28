@@ -6,7 +6,7 @@
 import type { Assets } from "./assets.ts";
 import { display } from "./i18n.ts";
 import type { Quad } from "./renderer.ts";
-import { VIEW_H, VIEW_W, coverRect, stageSizeFor, viewOx } from "./viewport.ts";
+import { VIEW_H, VIEW_W, centeredNativeRect, coverRect, stageSizeFor, viewOx } from "./viewport.ts";
 export { VIEW_H, VIEW_W, logicalWidthFor, stageSizeFor, viewOx } from "./viewport.ts";
 
 export const OFFSET_640: [number, number] = [80, 60];
@@ -167,6 +167,22 @@ export class Ui {
     if (!tex) return;
     // 圖嘅錨點偏移令原圖喺 (400,300) 置中；cover 以圖本身尺寸計，偏移按比例縮放
     const [x, y, w, h] = coverRect(e.w, e.h);
+    this.quads.push({ tex, x, y, u: e.x, v: e.y, w: e.w, h: e.h, dw: w, dh: h });
+  }
+
+  /**
+   * 背景圖原生尺寸置中（唔放大）：選角/創角用。呢啲畫面文字係 640 座標 + OFFSET_640，
+   * 背景燒入嘅標籤要跟同一映射；cover 放大 1.25 倍會令標籤漂移疊住數字（手機走位）。
+   * 舞台四邊留黑邊係原版 4:3 呈現，唔係走位。
+   */
+  nativeImage(num: number) {
+    const idx = num >= 1000000 ? num : this.assets.tile(num);
+    if (idx === undefined) return;
+    const e = this.assets.image(idx);
+    if (!e || e.page < 0) return;
+    const tex = this.assets.page(e.set, e.page);
+    if (!tex) return;
+    const [x, y, w, h] = centeredNativeRect(e.w, e.h, VIEW_W, VIEW_H);
     this.quads.push({ tex, x, y, u: e.x, v: e.y, w: e.w, h: e.h, dw: w, dh: h });
   }
 

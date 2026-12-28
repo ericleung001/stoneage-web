@@ -85,3 +85,13 @@ export function loginLayout(viewW: number) {
   const leftW = Math.min(440, viewW - 48);
   return { wide: false, leftX: (viewW - leftW) / 2, leftW, panelX: 24, panelW: viewW - 48, panelY: 420, panelH: 156 };
 }
+
+/**
+ * 原版 640×480 背景圖喺 800×600 舞台嘅原生置中矩形（唔放大）：
+ * 選角/創角啲文字座標係 640 座標 + OFFSET_640(80,60)，背景圖入面燒咗嘅
+ * 標籤/欄位必須跟同一映射（640 座標 (x,y) → 舞台 (x+80, y+60)）先對得齊。
+ * 若用 cover 放大 1.25 倍填滿，燒入標籤會向左上漂移、疊住數字欄（手機截圖走位）。
+ */
+export function centeredNativeRect(imgW: number, imgH: number, viewW = MIN_VIEW_W, viewH = VIEW_H): [number, number, number, number] {
+  return [(viewW - imgW) / 2, (viewH - imgH) / 2, imgW, imgH];
+}
