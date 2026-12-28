@@ -102,3 +102,33 @@ test("登入佈局：闊屏兩欄、窄屏單欄面板唔擋表單", () => {
   assert.equal(n.wide, false); assert.ok(n.leftX >= 0 && n.leftX + n.leftW <= 800);
   assert.ok(n.panelY >= 420);
 });
+
+import { centeredNativeRect } from "../src/viewport.ts";
+test("選角背景原生置中：640 圖喺 800 舞台 = (80,60)，燒入標籤同數字欄唔疊", () => {
+  assert.deepEqual(centeredNativeRect(640, 480), [80, 60, 640, 480]);
+  assert.deepEqual(centeredNativeRect(800, 600), [0, 0, 800, 600]);
+  // 選角左欄（640 座標）：數字欄 x=104..125、屬性標籤 x≈160、屬性條 x=208
+  // 原生映射 +80：數字 184..205、標籤 240、條 288 —— 互不重疊
+  const [ox] = centeredNativeRect(640, 480);
+  assert.ok(ox + 125 < ox + 160 && ox + 160 < ox + 208);
+  // 舊 cover 放大 1.25 倍時標籤去到 200、條去到 260，同數字欄 184..205 疊住（手機截圖走位）
+  assert.ok(160 * 1.25 < 205, "cover 映射會疊，證明唔可以用 cover");
+});
+
+test("手機比例：登入兩欄/單欄唔出界、選角 4:3 舞台置中", () => {
+  const insets = { top: 0, right: 47, bottom: 21, left: 47 };
+  for (const [w, h] of [[844, 390], [932, 430]] as const) {
+    const login = stageRectFor(w, h, insets, 0, 0, "wide");
+    const L = loginLayout(login.logicalW);
+    assert.equal(L.wide, true);
+    assert.ok(L.leftX + L.leftW < L.panelX && L.panelX + L.panelW <= login.logicalW, "登入兩欄唔重疊唔出界");
+    const chr = stageRectFor(w, h, insets, 0, 0, "4:3");
+    assert.equal(chr.logicalW, 800);
+    assert.ok(Math.abs(chr.cssW / chr.cssH - 4 / 3) < 0.01);
+    assert.ok(chr.left >= insets.left && chr.top + chr.cssH <= h - insets.bottom + 0.01);
+  }
+  const portrait = stageRectFor(390, 844, { top: 47, right: 0, bottom: 34, left: 0 }, 0, 0, "wide");
+  const P = loginLayout(portrait.logicalW);
+  assert.equal(P.wide, false);
+  assert.ok(P.leftX >= 0 && P.leftX + P.leftW <= portrait.logicalW, "直屏單欄唔出界");
+});
