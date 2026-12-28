@@ -114,6 +114,8 @@ export interface MenuHost {
   petRide(slot: number): void;                  // 骑乘钮（lssproto_FM "R|P|格位"，骑着时再按就下来）
   canvas: HTMLCanvasElement;                    // 宠物改名的输入框叠在画布上
   logout(): void;                             // 原地登出 → 角色选择
+  offlineArmed(): boolean;                    // 离线挂机已开启没有（服务端 OfflineState）
+  setOffline(on: boolean): void;              // 开关离线挂机（OfflineSet，服务端判定遇敌区域）
   settingsChanged(): void;
   /** 地图窗口：楼层名、自己的格子座标、画好的自动地图（还没进地图时为 null） */
   field(): Field | null;                        // 地图窗口（worldmap.ts）要看的格子资料
@@ -653,6 +655,12 @@ export class Menus {
       this.changed();
     }
     if (this.ui.hovered("sys-exp")) this.ui.bottomLine = "打完一场后要不要在聊天栏写得到的经验与物品。";
+    y2 += 34;
+    // 离线挂机（额外新功能）：在遇敌区域开启，下线后累积（有上限、效率打折），上线自动领取并弹窗结算
+    if (this.item(x + 140, y2, this.host.offlineArmed() ? "    取消挂机    " : "    离线挂机    ", "sys-offline", this.host.offlineArmed() ? FONT.YELLOW : FONT.WHITE)) {
+      this.host.setOffline(!this.host.offlineArmed());
+    }
+    if (this.ui.hovered("sys-offline")) this.ui.bottomLine = "在刷怪区开启后下线累积经验/石币/道具，上限与效率由服务端设定，上线领取。";
     y2 += 34;
     // GM 指令：只有服务端发了 GM 选单（config.yaml 的 gms）才有
     if (this.gm.enabled && this.item(x + 140, y2, "    GM 指令    ", "sys-gm", FONT.YELLOW)) { this.systemOpen = false; this.gm.show(); }

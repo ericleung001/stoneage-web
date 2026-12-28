@@ -131,6 +131,13 @@ type Store interface {
 	AllCharacters(ctx context.Context) ([]Character, error)
 	SaveExpPets(ctx context.Context, charID int64, exp int, pets string) error
 	PutKV(ctx context.Context, key, value string) error
+	// 离线挂机（offline.go）：开启/取消/下线计时/上线原子领取，一个账号同时最多一笔未领取
+	ArmOffline(ctx context.Context, o OfflineGrind) error
+	DisarmOffline(ctx context.Context, accountID, charID int64) (bool, error)
+	StartOffline(ctx context.Context, o OfflineGrind) (bool, error)
+	ClaimOffline(ctx context.Context, accountID, charID, now int64) (OfflineGrind, bool, error)
+	ArmedOffline(ctx context.Context, accountID, charID int64) (OfflineGrind, bool, error)
+	ClearOffline(ctx context.Context, accountID int64) (int64, error)
 	PutMail(ctx context.Context, to int64, body string) error
 	TakeMails(ctx context.Context, to int64) ([]string, error)
 	Close() error

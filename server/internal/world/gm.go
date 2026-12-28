@@ -90,6 +90,7 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/unban", Name: "解封账号", Args: []string{"账号"}, Kinds: []string{""}, Hint: "按账号名解封"},
 	{Group: "管理", Cmd: "/banip", Name: "封IP", Args: []string{"角色", "天数", "原因"}, Kinds: []string{"player", "", ""}, Defaults: []string{"", "7", ""}, Hint: "封在线玩家的来源 IP 并踢下线；天数 0 = 永久。共用 IP（宿舍/CGNAT）会误伤，慎用"},
 	{Group: "管理", Cmd: "/unbanip", Name: "解封IP", Args: []string{"IP"}, Kinds: []string{""}, Hint: "按 IP 解封"},
+	{Group: "管理", Cmd: "/offgrind", Name: "离线挂机管理", Args: []string{"动作", "角色"}, Kinds: []string{"opt:status|on|off|clear", "player"}, Defaults: []string{"status", ""}, Hint: "status 看本线路设定；on/off 开关本线路（全服改 config.yaml rules.offline* 后重启）；clear 角色 清除该玩家未领取的离线挂机（不给奖励）"},
 	{Group: "管理", Cmd: "/audit", Name: "审计记录", Args: []string{"笔数"}, Kinds: []string{""}, Defaults: []string{"10"}, Hint: "最近的 GM 操作记录（谁、何时、指令、对象、结果）"},
 	{Group: "管理", Cmd: "/announce", Name: "公告", Args: []string{"内容"}, Kinds: []string{""}, Hint: "发给这条线路上所有的人"},
 	{Group: "管理", Cmd: "/event", Name: "限时活动", Args: []string{"动作", "编号", "分钟"}, Kinds: []string{"opt:list|status|start|stop", "", ""}, Defaults: []string{"status", "", ""},
@@ -1152,6 +1153,41 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		}
 		w.gmReplyTx = fmt.Sprintf("列出 %d 笔审计", len(rows))
 
+	case "/offgrind": // 离线挂机管理（offline.go）：开关只影响本线路，clear 清除在线玩家未领取的记录；操作照常进审计
+		action := "status"
+		if len(f) > 1 {
+			action = f[1]
+		}
+		switch action {
+		case "on", "off":
+			w.Rules.OfflineEnabled = action == "on"
+			reply("本线路离线挂机已%s（全服设定改 config.yaml 的 rules.offlineEnabled 后重启）", map[bool]string{true: "开启", false: "关闭"}[w.Rules.OfflineEnabled])
+		case "clear":
+			t := player(2)
+			if bad {
+				return usage()
+			}
+			if t == nil {
+				return true
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			n, err := w.db.ClearOffline(ctx, t.char.AccountID)
+			if err != nil {
+				reply("清除失败：%v", err)
+				return true
+			}
+			t.offlineArmed = false
+			w.sendOfflineState(t, "你的离线挂机已被 GM 清除。")
+			reply("已清除 %s 未领取的离线挂机 %d 笔（不给奖励）", t.name, n)
+		case "status":
+			r := w.Rules
+			reply("离线挂机：本线路%s，上限 %d 小时、效率 %d%%、最短 %d 分钟、一次最多 %d 件道具（领取记录在 /audit 里，指令 offline-claim）",
+				map[bool]string{true: "开启", false: "关闭"}[r.OfflineEnabled], r.OfflineCapHours,
+				int(r.OfflineRate*100+0.5), r.OfflineMinMinutes, r.OfflineMaxItems)
+		default:
+			return usage()
+		}
 	default:
 		return false
 	}

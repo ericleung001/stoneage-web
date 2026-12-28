@@ -81,3 +81,26 @@ func TestAllowRegistrationDefault(t *testing.T) {
 		t.Error("allowRegistration: false 应该盖掉预设")
 	}
 }
+
+// 离线挂机设定：预设开启/8 小时/0.5，config.local 可关；效率超过 1（比在线还高）拒绝启动。
+func TestOfflineRulesConfig(t *testing.T) {
+	cfg := defaultConfig()
+	r, err := cfg.Rules.world()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.OfflineEnabled || r.OfflineCapHours != 8 || r.OfflineRate != 0.5 || r.OfflineMinMinutes != 10 || r.OfflineMaxItems != 12 {
+		t.Errorf("离线挂机预设不对：%+v", r)
+	}
+	if err := yaml.Unmarshal([]byte("rules:\n  offlineEnabled: false\n  offlineCapHours: 4\n"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	r, err = cfg.Rules.world()
+	if err != nil || r.OfflineEnabled || r.OfflineCapHours != 4 || r.OfflineRate != 0.5 {
+		t.Errorf("离线挂机覆盖不对：%+v err=%v", r, err)
+	}
+	cfg.Rules.OfflineRate = 1.5
+	if _, err := cfg.Rules.world(); err == nil {
+		t.Error("offlineRate 1.5 应该不行")
+	}
+}

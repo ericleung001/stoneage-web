@@ -99,7 +99,8 @@
     "GmListReq": [["kind", "string"]],
     "QuestReq": [],
     "GmDetailReq": [["kind", "string"], ["id", "int"]],
-    "Logout": []
+    "Logout": [],
+    "OfflineSet": [["on", "bool"]]
   },
   "s2c": {
     "Flags": [["flags", "int"]],
@@ -171,6 +172,9 @@
     "BattleEnd": [["result", "string"], ["exp", "int"], ["levelUp", "int"], ["level", "int"], ["items", "string[]"],
       ["pets", "PetResult[]"]],
     "Pets": [["battle", "int"], ["ride", "int"], ["pets", "PetInfo[]"]],
-    "Inventory": [["gold", "int"], ["items", "InvItem[]"]]
+    "Inventory": [["gold", "int"], ["items", "InvItem[]"]],
+    "OfflineState": [["armed", "bool"], ["enabled", "bool"], ["capHours", "int"], ["ratePct", "int"], ["minMinutes", "int"], ["msg", "string"]],
+    "OfflineSummary": [["minutes", "int"], ["capped", "bool"], ["floorName", "string"], ["exp", "int"], ["levelUp", "int"],
+      ["gold", "int"], ["items", "string[]"], ["lostItems", "int"], ["petExp", "int"], ["petLevelUp", "int"]]
   }
 }
