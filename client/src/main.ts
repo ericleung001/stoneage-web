@@ -372,6 +372,7 @@ const app: App = {
     c.on("Pets", (m) => { pets = m; if (screen instanceof FieldScreen) screen.setPets(m); });
     c.on("PetSkillResult", (m) => { if (screen instanceof FieldScreen) screen.menus.items.mixResult(m.ok); });
     c.on("Flags", (m) => { etcFlag = m.flags; });
+    c.on("PartyFinderBoard", (m) => { if (screen instanceof FieldScreen) screen.menus.partyFinder.set(m); });
     // lssproto_PR_recv：离开（或被解散）时清掉队伍
     c.on("PartyResult", (m) => { if (m.request === 0 && m.ok) clearParty(); });
     // "N" 字串：空位清掉，只剩一个人时队伍没了
@@ -663,6 +664,7 @@ class FieldScreen implements Screen {
     trade: (cmd, slot, amount) => app.net?.send({ t: "Trade", cmd, slot, amount }),
     vendor: (cmd, title, kinds, slots, prices) => app.net?.send({ t: "Vendor", cmd, title, kinds, slots, prices }),
     partyKick: (slot) => app.net?.send({ t: "PartyKick", slot }),
+    partyFinder: (cmd, id, purpose, minLevel, maxLevel, target, accept) => app.net?.send({ t: "PartyFinder", cmd, id, purpose, minLevel, maxLevel, target, accept }),
     accountReq: () => app.net?.send({ t: "AccountInfoReq" }),
     changePassword: (old, password) => app.net?.send({ t: "ChangePassword", old, password }),
     changeSecret: (password, secret) => app.net?.send({ t: "ChangeSecret", password, secret }),
@@ -1080,6 +1082,7 @@ class FieldScreen implements Screen {
     broadcast: () => familyStatus?.channel === 5,
     actions: () => this.menus.actions.toggle(),
     quests: () => this.menus.toggleQuests(),
+    partyFinder: () => this.menus.togglePartyFinder(),
     mailLamp: () => mailLamp,
     chat,
   });
