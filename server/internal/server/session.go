@@ -723,6 +723,8 @@ func (s *session) handleWorld(m proto.Message) {
 		w.StatUp(id, m.Stat)
 	case *proto.NpcWindowReply:
 		w.NpcWindowReply(id, m.ID, m.Seq, m.Button, m.Data)
+	case *proto.OfflineSet:
+		w.OfflineSet(id, m.On)
 	case *proto.Logout:
 		s.leaveWorld()
 		s.sendCharList(context.Background())

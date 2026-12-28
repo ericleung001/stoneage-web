@@ -653,6 +653,12 @@ type Logout struct {
 
 func (*Logout) MsgType() string { return "Logout" }
 
+type OfflineSet struct {
+	On bool `json:"on,omitempty"`
+}
+
+func (*OfflineSet) MsgType() string { return "OfflineSet" }
+
 type Flags struct {
 	Flags int `json:"flags,omitempty"`
 }
@@ -1168,6 +1174,32 @@ type Inventory struct {
 
 func (*Inventory) MsgType() string { return "Inventory" }
 
+type OfflineState struct {
+	Armed      bool   `json:"armed,omitempty"`
+	Enabled    bool   `json:"enabled,omitempty"`
+	CapHours   int    `json:"capHours,omitempty"`
+	RatePct    int    `json:"ratePct,omitempty"`
+	MinMinutes int    `json:"minMinutes,omitempty"`
+	Msg        string `json:"msg,omitempty"`
+}
+
+func (*OfflineState) MsgType() string { return "OfflineState" }
+
+type OfflineSummary struct {
+	Minutes    int      `json:"minutes,omitempty"`
+	Capped     bool     `json:"capped,omitempty"`
+	FloorName  string   `json:"floorName,omitempty"`
+	Exp        int      `json:"exp,omitempty"`
+	LevelUp    int      `json:"levelUp,omitempty"`
+	Gold       int      `json:"gold,omitempty"`
+	Items      []string `json:"items,omitempty"`
+	LostItems  int      `json:"lostItems,omitempty"`
+	PetExp     int      `json:"petExp,omitempty"`
+	PetLevelUp int      `json:"petLevelUp,omitempty"`
+}
+
+func (*OfflineSummary) MsgType() string { return "OfflineSummary" }
+
 // Message 是所有消息共有的接口。
 type Message interface{ MsgType() string }
 
@@ -1295,6 +1327,8 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &GmDetailReq{}
 	case "Logout":
 		m = &Logout{}
+	case "OfflineSet":
+		m = &OfflineSet{}
 	default:
 		return nil, fmt.Errorf("未知消息类型 %q", head.T)
 	}

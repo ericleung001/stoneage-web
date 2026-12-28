@@ -91,20 +91,21 @@ type entity struct {
 	chatAt           time.Time
 	dbAt             time.Time // 上次在世界协程里替它同步查库（传言板、强者表）的时间：刷太快就不理，免得卡住所有人
 
-	fight     *fight             // 战斗中
-	window    *npcWindow         // 打开中的 NPC 窗口
-	inv       *inventory         // 道具与装备
-	pets      *petBag            // 宠物栏（pet.go）
-	magic     *battle.MagicSkill // 魔法熟练度与抗魔（characters.magic）
-	noenemy   int                // 驱魔（ITEM_useNoenemy）：剩下的分钟数，> 0 不遇敌（原版记在连线上，不存档）
-	eqRand    int                // 月亮首饰 / 星星之守护的 eqrandenemy（noenemy.go），不存档
-	stay      bool               // 原地遇敌（ITEM_useEncounter / UseDeathCounter），走动或传送就取消
-	water     int                // 水中呼吸剩下的分钟数（鱼鳃草，CHAR_WORKSTATUSWATER，不存档）
-	lastMerge int64              // 上次加工 / 料理的时间（CHAR_WORKLASTMERGETIME，unix 秒）
-	ground    *ground            // 地上的道具 / 石币 / 宠物才有（ground.go）
-	addExp    addExp             // 智慧之果（itemuse.go）
-	metamo    *metamoState       // 变身中（itemuse.go）
-	level     int                // 地上的宠物的等级（滑鼠停着时显示）
+	fight        *fight             // 战斗中
+	window       *npcWindow         // 打开中的 NPC 窗口
+	inv          *inventory         // 道具与装备
+	pets         *petBag            // 宠物栏（pet.go）
+	magic        *battle.MagicSkill // 魔法熟练度与抗魔（characters.magic）
+	noenemy      int                // 驱魔（ITEM_useNoenemy）：剩下的分钟数，> 0 不遇敌（原版记在连线上，不存档）
+	eqRand       int                // 月亮首饰 / 星星之守护的 eqrandenemy（noenemy.go），不存档
+	stay         bool               // 原地遇敌（ITEM_useEncounter / UseDeathCounter），走动或传送就取消
+	water        int                // 水中呼吸剩下的分钟数（鱼鳃草，CHAR_WORKSTATUSWATER，不存档）
+	lastMerge    int64              // 上次加工 / 料理的时间（CHAR_WORKLASTMERGETIME，unix 秒）
+	ground       *ground            // 地上的道具 / 石币 / 宠物才有（ground.go）
+	addExp       addExp             // 智慧之果（itemuse.go）
+	metamo       *metamoState       // 变身中（itemuse.go）
+	level        int                // 地上的宠物的等级（滑鼠停着时显示）
+	offlineArmed bool               // 已开启离线挂机（offline.go）：下线时开始累积，走出遇敌区域自动取消
 }
 
 // hidden：按时间出现的人不在的时候（图号 9999）看不到。
@@ -362,6 +363,7 @@ func (w *World) Enter(c store.Character, cl Client) {
 		e.addExp = parseAddExp(c.AddExp)
 		e.book = parseAddressBook(c.AddressBook)
 		e.fmc = parseFmChar(c.Family)
+		offlineSum := w.claimOffline(e) // 离线挂机领取（道具/宠物/家族都解析好之后、送状态之前，结算后资料就是新的）
 		e.sprite = w.equipSprite(e)
 		e.fs = fsParty | fsAllServ // 上线时组队开着（_ALWAYS_TEAM_OPEN），交易、名片关着（char.c CHAR_ISTRADE / ISTRADECARD = 0）；星球频道收得到
 		cl.Send(&proto.Self{ID: e.id, Name: e.name, Sprite: e.sprite})
@@ -376,6 +378,10 @@ func (w *World) Enter(c store.Character, cl Client) {
 		w.notifyLoginLogout(e, true) // 名片上的在线
 		w.deliverStoredMails(e)      // MessageFlush
 		w.returnAwayPets(e)
+		w.sendOfflineState(e, "") // 系统窗口「离线挂机」开关的初始状态
+		if offlineSum != nil {
+			cl.Send(offlineSum)
+		}
 		if e.gm {
 			cl.Send(&proto.GmMenu{Items: w.gmMenuItems()})
 		}
@@ -456,6 +462,7 @@ func (w *World) leave(e *entity) {
 	}
 	w.removeFromFloor(e)
 	delete(w.players, e.id)
+	w.startOfflineOnLeave(e) // 开了离线挂机才开始累积（offline.go）
 	w.notifyLoginLogout(e, false)
 	w.famLogout(e)
 	w.save(e)
@@ -502,6 +509,7 @@ func (w *World) Move(charID, x, y, dir int) {
 		w.partyFollow(e, ox, oy)
 		w.petFollowStep(e) // 溜着的宠物跟上来
 		e.stay = false     // 走一步就不再原地遇敌（clearStayEncount）
+		w.checkOfflineArea(e)
 		w.rollEncounter(e)
 	})
 }
@@ -865,6 +873,9 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 			return
 		}
 		e.chatTokens--
+		if w.offlineChat(e, text) { // /offline 是所有玩家都能用的指令，不是 GM 指令
+			return
+		}
 		if e.gm && strings.HasPrefix(text, "/") && w.gmCommand(e, text) {
 			return
 		}
@@ -1113,6 +1124,7 @@ func (w *World) placeOnFloor(e *entity, floor, x, y, dir int) {
 	case e.isFollower() && !w.partyWarping:
 		w.leaveParty(e, true) // 队员自己被传走就离队（原版留在队伍里但跟不上）
 	}
+	w.checkOfflineArea(e) // 传送出遇敌区域同样取消离线挂机
 }
 
 // removeFromFloor 从当前楼层移除，并让看得到它的玩家删掉它。

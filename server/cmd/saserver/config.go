@@ -76,13 +76,20 @@ type RulesConfig struct {
 	BattleSpeed   float64 `yaml:"battleSpeed"`    // 战斗演出的速度倍数（0.25..4，1 是原版）
 	PetDeathLoss  float64 `yaml:"petDeathLoss"`   // 宠物倒下扣掉几级的成长（0..10；0 不扣，照原版）
 	EnemyGuard    float64 `yaml:"enemyGuardRate"` // 敌人选防御的机会倍率（0..1；1 原版，0 不防御）
+	// 离线挂机（world/offline.go）：开启开关、累积上限（小时）、效率倍率（0..1）、最短累积分钟数、一次最多几件道具
+	OfflineEnabled    bool    `yaml:"offlineEnabled"`
+	OfflineCapHours   int     `yaml:"offlineCapHours"`
+	OfflineRate       float64 `yaml:"offlineRate"`
+	OfflineMinMinutes int     `yaml:"offlineMinMinutes"`
+	OfflineMaxItems   int     `yaml:"offlineMaxItems"`
 }
 
 func rulesConfig(r world.Rules) RulesConfig {
 	return RulesConfig{ExpRate: r.ExpRate, ShareExp: r.ShareExp, DropRate: r.DropRate, EncounterRate: r.EncounterRate,
 		TurnTime: int(r.TurnTime / time.Second), LevelUpPoints: r.LevelUpPoints, GroundItem: int(r.GroundItem / time.Second),
 		GroundPet: int(r.GroundPet / time.Second), GroundGold: int(r.GroundGold / time.Second), FamilyFee: r.FamilyFee,
-		NoEscape: r.NoEscapeFloors, WorldTrans: r.WorldTrans, WorldLevel: r.WorldLevel, WorldFame: r.WorldFame, AllServTrans: r.AllServTrans, AllServLevel: r.AllServLevel, AllServFame: r.AllServFame, BusStep: int(r.BusStep / time.Millisecond), VendorTax: r.VendorTax, WalkSpeed: r.WalkSpeed, BattleSpeed: r.BattleSpeed, PetDeathLoss: r.PetDeathLoss, EnemyGuard: r.EnemyGuardRate}
+		NoEscape: r.NoEscapeFloors, WorldTrans: r.WorldTrans, WorldLevel: r.WorldLevel, WorldFame: r.WorldFame, AllServTrans: r.AllServTrans, AllServLevel: r.AllServLevel, AllServFame: r.AllServFame, BusStep: int(r.BusStep / time.Millisecond), VendorTax: r.VendorTax, WalkSpeed: r.WalkSpeed, BattleSpeed: r.BattleSpeed, PetDeathLoss: r.PetDeathLoss, EnemyGuard: r.EnemyGuardRate,
+		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems}
 }
 
 // world 检查数值的范围，换成 world.Rules。
@@ -105,6 +112,14 @@ func (c RulesConfig) world() (world.Rules, error) {
 		return world.Rules{}, errors.New("rules.enemyGuardRate 要在 0..1")
 	case c.PetDeathLoss < 0 || c.PetDeathLoss > 10:
 		return world.Rules{}, errors.New("rules.petDeathLoss 要在 0..10")
+	case c.OfflineCapHours < 0 || c.OfflineCapHours > 72:
+		return world.Rules{}, errors.New("rules.offlineCapHours 要在 0..72")
+	case c.OfflineRate < 0 || c.OfflineRate > 1:
+		return world.Rules{}, errors.New("rules.offlineRate 要在 0..1（离线效率不能比在线高）")
+	case c.OfflineMinMinutes < 0 || c.OfflineMinMinutes > 24*60:
+		return world.Rules{}, errors.New("rules.offlineMinMinutes 要在 0..1440")
+	case c.OfflineMaxItems < 0 || c.OfflineMaxItems > 45:
+		return world.Rules{}, errors.New("rules.offlineMaxItems 要在 0..45")
 	case c.LevelUpPoints < 0 || c.FamilyFee < 0:
 		return world.Rules{}, errors.New("rules.levelUpPoints、familyFee 不能是负数")
 	case c.GroundItem < 1 || c.GroundPet < 1 || c.GroundGold < 1:
@@ -115,7 +130,8 @@ func (c RulesConfig) world() (world.Rules, error) {
 	return world.Rules{ExpRate: c.ExpRate, ShareExp: c.ShareExp, DropRate: c.DropRate, EncounterRate: c.EncounterRate,
 		TurnTime: sec(c.TurnTime), LevelUpPoints: c.LevelUpPoints, GroundItem: sec(c.GroundItem), GroundPet: sec(c.GroundPet),
 		GroundGold: sec(c.GroundGold), FamilyFee: c.FamilyFee,
-		NoEscapeFloors: c.NoEscape, WorldTrans: c.WorldTrans, WorldLevel: c.WorldLevel, WorldFame: c.WorldFame, AllServTrans: c.AllServTrans, AllServLevel: c.AllServLevel, AllServFame: c.AllServFame, BusStep: time.Duration(c.BusStep) * time.Millisecond, VendorTax: c.VendorTax, WalkSpeed: c.WalkSpeed, BattleSpeed: c.BattleSpeed, PetDeathLoss: c.PetDeathLoss, EnemyGuardRate: c.EnemyGuard}, nil
+		NoEscapeFloors: c.NoEscape, WorldTrans: c.WorldTrans, WorldLevel: c.WorldLevel, WorldFame: c.WorldFame, AllServTrans: c.AllServTrans, AllServLevel: c.AllServLevel, AllServFame: c.AllServFame, BusStep: time.Duration(c.BusStep) * time.Millisecond, VendorTax: c.VendorTax, WalkSpeed: c.WalkSpeed, BattleSpeed: c.BattleSpeed, PetDeathLoss: c.PetDeathLoss, EnemyGuardRate: c.EnemyGuard,
+		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems}, nil
 
 }
 

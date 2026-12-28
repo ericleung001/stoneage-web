@@ -49,6 +49,30 @@ var versionedMigrations = []versionedMigration{
 		return nil
 	}},
 	{2, "旧MD5凭据包Argon2id", wrapLegacyCredentials},
+	{3, "离线挂机表", func(ctx context.Context, tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS offline_grind (
+				id INTEGER PRIMARY KEY,
+				account_id INTEGER NOT NULL REFERENCES accounts(id),
+				char_id INTEGER NOT NULL REFERENCES characters(id),
+				floor INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL,
+				char_level INTEGER NOT NULL,
+				pet_slot INTEGER NOT NULL DEFAULT -1, pet_temp INTEGER NOT NULL DEFAULT 0,
+				pet_level INTEGER NOT NULL DEFAULT 0,
+				ride_slot INTEGER NOT NULL DEFAULT -1, ride_temp INTEGER NOT NULL DEFAULT 0,
+				ride_level INTEGER NOT NULL DEFAULT 0,
+				armed_at INTEGER NOT NULL, started_at INTEGER NOT NULL DEFAULT 0,
+				claimed_at INTEGER NOT NULL DEFAULT 0)`,
+			// 一个账号同时最多一笔未领取：同账号多角色不能同时挂机（已领取的留作审计，不占位）
+			`CREATE UNIQUE INDEX IF NOT EXISTS offline_grind_account_open
+				ON offline_grind(account_id) WHERE claimed_at = 0`,
+		} {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
 }
 
 // wrapLegacyCredentials 把旧版原值存的 MD5 密码/安全码再包一层 Argon2id（credential.go），

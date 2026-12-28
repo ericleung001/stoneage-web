@@ -333,6 +333,21 @@ const app: App = {
     // 没有发言者的是系统文字（原版 CHAR_talkToCli(..., -1, ...)，如"交出某某。"），只显示内容
     // GM 指令选单：只有 GM 上线时服务端才发（config.yaml 的 gms）
     c.on("GmMenu", (m) => { gmItems = m.items; if (screen instanceof FieldScreen) screen.setGmMenu(m.items); });
+    // 离线挂机：状态（开关结果/自动取消）写聊天栏；上线领取的结算弹窗显示
+    c.on("OfflineState", (m) => { offlineArmed = m.armed; if (m.msg) chat(m.msg, m.armed ? FONT.GREEN : FONT.YELLOW); });
+    c.on("OfflineSummary", (m) => {
+      const hrs = Math.floor(m.minutes / 60), mins = m.minutes % 60;
+      const lines = [
+        `离线挂机结算${m.floorName ? `（${m.floorName}）` : ""}`,
+        `离线 ${hrs > 0 ? `${hrs} 小时 ` : ""}${mins} 分钟${m.capped ? "（已达累积上限）" : ""}`,
+        `经验 +${m.exp}${m.levelUp > 0 ? `（升 ${m.levelUp} 级！）` : ""}　石币 +${m.gold}`,
+      ];
+      if (m.petExp > 0) lines.push(`宠物经验 +${m.petExp}${m.petLevelUp > 0 ? `（升 ${m.petLevelUp} 级！）` : ""}`);
+      if (m.items?.length) lines.push(`得到物品：${m.items.join("、")}`);
+      if (m.lostItems > 0) lines.push(`道具栏已满，${m.lostItems} 件物品没能拿到。`);
+      chat(lines.join("　"), FONT.YELLOW);
+      app.message(lines.join("\n"));
+    });
     c.on("AccountInfo", (m) => { if (screen instanceof FieldScreen) screen.menus.setAccountInfo(m); });
     c.on("AccountResult", (m) => { chat(m.message, m.ok ? FONT.GREEN : FONT.RED); if (screen instanceof FieldScreen) screen.menus.accountResult(m.ok); });
     c.on("QuestLog", (m) => { questLog = m.quests ?? []; questAvail = m.available ?? []; if (screen instanceof FieldScreen) screen.setQuests(questLog); });
@@ -503,6 +518,7 @@ const app: App = {
     battle = null;
     pendingBattle = null;
     gmItems = [];
+    offlineArmed = false;
     chatLog.length = 0;
     audio.fadeOutBgm(); // 选好人物：选人物的音乐淡出（PROC_CHAR_LOGIN_START）
     app.net.send({ t: "CharEnter", id });
@@ -538,6 +554,7 @@ let pendingBattle: { start: S2CBattleStart; queue: (() => void)[] } | null = nul
 let addressBook: AddressEntry[] = [];
 let familyStatus: S2CFamilyStatus | null = null; // F 状态（家族、职位、频道）
 let gmItems: GmItem[] = []; // GM 指令选单（不是 GM 时是空的）
+let offlineArmed = false; // 离线挂机已开启（服务端 OfflineState 通知，系统窗口开关显示用）
 let questLog: QuestEntry[] = []; // 任务日志（QuestLog，上线与旗标变动时服务端送）
 let questAvail: QuestEntry[] = []; // 可以接的任务（QuestLog.available）
 // 智能战斗学到的伤害：每个角色一份（换角色时换）
@@ -701,6 +718,8 @@ class FieldScreen implements Screen {
     gmDetail: (kind, id) => app.net?.send({ t: "GmDetailReq", kind, id }),
     questReq: () => app.net?.send({ t: "QuestReq" }),
     place: () => [field?.floor ?? -1, field?.self?.x ?? 0, field?.self?.y ?? 0],
+    offlineArmed: () => offlineArmed,
+    setOffline: (on) => app.net?.send({ t: "OfflineSet", on }),
   });
   private seenSavedAt = 0;
   // 自动遇敌（额外新功能，像外挂的"原地遇敌"）：开启时站的格子与旁边一格之间来回走；target 是这次自己设的目的地

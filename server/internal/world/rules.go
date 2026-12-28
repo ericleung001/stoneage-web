@@ -36,6 +36,16 @@ type Rules struct {
 	PetDeathLoss float64
 	// EnemyGuardRate 是敌人选"防御"的机会的倍率（额外新功能）：行动方针 gu 的权重乘上它，1 = 原版，0 = 敌人不防御；预设 0.5
 	EnemyGuardRate float64
+	// 离线挂机（offline.go，额外新功能）：玩家在遇敌区域明确开启、下线后才累积，上线一次领取。
+	// OfflineEnabled 关掉后不能再开启（已开始计时的照样领取，不没收）；OfflineCapHours 是累积上限（小时），
+	// 超过不算；OfflineRate 是效率倍率（0..1，预设 0.5 = 在线刷怪的一半）；OfflineMinMinutes 是最短
+	// 累积分钟数，不到不给（防反复上下线）；OfflineMaxItems 是一次领取最多给几件道具。
+	// 离线收益只乘 OfflineRate，不叠加 expRate / dropRate / 智慧之果等任何活动倍率（防倍率叠加刷爆经济）。
+	OfflineEnabled    bool
+	OfflineCapHours   int
+	OfflineRate       float64
+	OfflineMinMinutes int
+	OfflineMaxItems   int
 }
 
 // DefaultRules 是原版的规则，另外经验共享预设开着。
@@ -43,7 +53,8 @@ func DefaultRules() Rules {
 	return Rules{ExpRate: 1, ShareExp: true, DropRate: 1, EncounterRate: 1, TurnTime: TurnTime, LevelUpPoints: LevelUpPoints,
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
-		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: 1, BattleSpeed: 1, EnemyGuardRate: 0.5}
+		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: 1, BattleSpeed: 1, EnemyGuardRate: 0.5,
+		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12}
 }
 
 // scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。
