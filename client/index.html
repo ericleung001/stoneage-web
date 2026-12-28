@@ -2,13 +2,13 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>石器時代 H5</title>
 <style>
   /* 4:3 的画面按窗口大小等比缩放（放大、缩小都跟着窗口），永远完整显示、不出现卷轴 */
   html, body { height: 100%; }
   /* 闊/高螢幕 letterbox：4:3 舞台置中，兩邊係深色漸層 backdrop（唔拉伸畫面、唔擴視野） */
-  body { margin: 0; color: #e8e8ea; overflow: hidden;
+  body { margin: 0; color: #e8e8ea; overflow: hidden; touch-action: none; overscroll-behavior: none;
     font: 14px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
     background: radial-gradient(120% 90% at 50% 38%, #2a2118 0%, #171310 52%, #060505 100%);
     display: flex; align-items: center; justify-content: center; }
@@ -28,6 +28,6 @@
   <canvas id="overlay" width="800" height="600"></canvas>
 </div>
 <div id="hud"></div>
-<script type="module" src="dist/main.js?v=my70hwxs"></script>
+<script type="module" src="dist/main.js?v=my70sdeb"></script>
 </body>
 </html>
