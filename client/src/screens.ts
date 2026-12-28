@@ -12,6 +12,7 @@ import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
 import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
+import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -74,6 +75,7 @@ export class LoginScreen implements Screen {
   private rememberAccount = true; // 只記帳號名（sa-account），永遠唔記密碼
   private panel: "announce" | "tutorial" = "announce";
   private panelOpen = false; // 窄屏公告/教學覆蓋面板（闊屏常駐右欄）
+  private panelPage = 0;     // 公告/教學面板分頁（每頁一個小節，窄屏都睇得晒）
   private active = false;  // 这个画面还开着（自动登录 / 重连的循环看它决定要不要继续）
   private status = "";     // 自动登录 / 重新连接中的提示，开着时登录页的输入框藏起来
   private cancelled = false;
@@ -210,27 +212,26 @@ export class LoginScreen implements Screen {
     const title = this.panel === "announce" ? "公告" : "新手教程";
     ui.text(x + 18, y + 10, title, FONT.YELLOW, undefined, 18);
     if (!loginLayout(VIEW_W).wide && this.woodButton(x + w - 76, y + 6, 64, 26, "关闭", "panel-close")) this.panelOpen = false;
-    const lines: [string, string[]][] = this.panel === "announce" ? [
-      ["欢迎来到石器时代", ["使用账号与密码登录；新玩家请先注册账号。", "注册时填写的安全码可用于找回密码，请妥善保存。"]],
-      ["操作提示", ["电脑：鼠标点击移动，右键取消或拾取。", "手机/平板：可用虚拟摇杆与动作按钮（设定中可开关）。", "语言可在右上角切换繁体中文 / 简体中文。"]],
-    ] : [
-      ["电脑全屏", ["按浏览器全屏键或把窗口最大化，画面会自动填满宽屏。"]],
-      ["Android 全屏", ["用浏览器菜单「加到主画面」，再从主画面图标打开。", "横放手机可获得更宽的游戏画面。"]],
-      ["iOS 全屏", ["Safari 分享按钮 →「加到主画面」，再从主画面图标打开。", "横放并收起工具栏，底部按钮会避开安全区。"]],
-    ];
+    // 公告 = 歡迎 + 新手速覽 + 操作提示；新手教程 = 指南各章 + 全屏說明（內容在 guide.ts，經 i18n 顯示轉換）
+    const pages = this.panel === "announce" ? LOGIN_ANNOUNCE : LOGIN_TUTORIAL;
+    this.panelPage = Math.max(0, Math.min(this.panelPage, pages.length - 1));
+    const [head, body] = pages[this.panelPage];
     let cy = y + 56;
-    for (const [head, body] of lines) {
-      if (cy > y + h - 30) break;
-      ui.text(x + 18, cy, head, FONT.AQUA, undefined, 16); cy += 26;
-      for (const line of body) {
-        // 按面板闊度粗略折行（全角約 14px）
-        const max = Math.max(10, Math.floor((w - 36) / 14));
-        for (let i = 0; i < line.length; i += max) {
-          if (cy > y + h - 24) break;
-          ui.text(x + 18, cy, line.slice(i, i + max), FONT.WHITE); cy += 22;
-        }
+    ui.text(x + 18, cy, head, FONT.AQUA, undefined, 16); cy += 26;
+    for (const line of body) {
+      // 按面板闊度粗略折行（全角約 14px）
+      const max = Math.max(10, Math.floor((w - 36) / 14));
+      for (let i = 0; i < line.length; i += max) {
+        if (cy > y + h - 58) break;
+        ui.text(x + 18, cy, line.slice(i, i + max), FONT.WHITE); cy += 22;
       }
-      cy += 12;
+    }
+    if (pages.length > 1) {
+      const fy = y + h - 32;
+      if (this.panelPage > 0 && ui.text(x + 18, fy, "《 上一页", FONT.AQUA, "panel-prev")) this.panelPage--;
+      const ind = `${this.panelPage + 1} / ${pages.length}`;
+      ui.text(x + (w - measure(ind)) / 2, fy, ind, FONT.GRAY);
+      if (this.panelPage < pages.length - 1 && ui.text(x + w - 18 - measure("下一页 》"), fy, "下一页 》", FONT.AQUA, "panel-next")) this.panelPage++;
     }
   }
 
@@ -294,8 +295,8 @@ export class LoginScreen implements Screen {
         const aux: [string, string, () => void][] = [
           [`${this.rememberAccount ? "■" : "□"} 记住账号`, "remember-account", () => { this.rememberAccount = !this.rememberAccount; if (!this.rememberAccount) { try { localStorage.removeItem("sa-account"); } catch {} } }],
           ["忘记密码", "reset", () => this.openDialog("reset")],
-          ["公告", "aux-announce", () => { this.panel = "announce"; this.panelOpen = true; }],
-          ["新手教程", "aux-tutorial", () => { this.panel = "tutorial"; this.panelOpen = true; }],
+          ["公告", "aux-announce", () => { this.panel = "announce"; this.panelPage = 0; this.panelOpen = true; }],
+          ["新手教程", "aux-tutorial", () => { this.panel = "tutorial"; this.panelPage = 0; this.panelOpen = true; }],
         ];
         const aw = (fw - 36) / 4;
         aux.forEach(([label, id, fn], i) => {

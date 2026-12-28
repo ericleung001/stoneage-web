@@ -1,0 +1,184 @@
+// 新手指南：登录公告速览 + 游戏内指南窗口（画面左上「新手指南」钮）+ 第一次进游戏的提示横额。
+// 内容是简体源文字，显示时经 Ui.text 的 i18n 转换（繁体模式自动转繁，简体原样），与全站做法一致。
+// 纯客户端、只读说明：不送任何指令给服务端，不影响战斗与移动；窗口随时可关，提示横额不挡操作。
+// 事实来源：docs/手册.md（练级/捕捉/骑乘/组队/转生章节）；限时活动只写「以公告为准」，
+// 不预设任何活动倍率或时段（活动框架与排程由服务端 config 决定）。
+
+import { FONT, type Ui } from "./ui.ts";
+import { VIEW_W, viewOx } from "./viewport.ts";
+
+export interface GuideSection { id: string; title: string; lines: string[]; }
+
+/** 游戏内指南的章节（顺序即左栏选单顺序） */
+export const GUIDE_SECTIONS: GuideSection[] = [
+  {
+    id: "leveling", title: "练级路线",
+    lines: [
+      "出生村（萨姆吉尔、玛丽娜丝、加加、卡鲁它那）先做三件事：找长老登记记录点、认护士的位置、到道具店买合等级的装备与回复道具。",
+      "按画面上方的「任务查询」，「可接任务」页列出现在就能接的委托，滑鼠停上去会写找哪个 NPC、在哪一层；打勾的任务显示在画面右上角。",
+      "练级先在村子周边遇敌，等级与装备跟上了再慢慢走远；打不过就逃跑，或用系统窗口的「回记录点」回去找护士回复。",
+      "每升一级有 3 点可分配点数，在状态窗口（Ctrl+S）里加到体力、腕力、耐力、敏捷；点数不加等于白升。",
+      "想省操作：系统窗口 → 战斗设定可开自动战斗、快速战斗与自动遇敌；手动移动、换地图或耐久力太低时自动遇敌会自己停。",
+      "经验共享是预设开着的：战斗结束时还在场的人物、出战宠物与骑宠都拿到经验（按三者最低等级折算，不是平分）。",
+    ],
+  },
+  {
+    id: "pets", title: "宠物捕捉与交换",
+    lines: [
+      "捕捉：战斗中按「捕捉」再选一个敌人。敌人 HP 越少越好抓；比自己高 5 级以上、宠物栏满了、或需要道具的敌人抓不到。道具「捕获之果」也能帮忙。",
+      "抓到的宠物忠诚度最多 60；忠诚太低会不听话（乱打、乱用技能、逃走），靠一起战斗与升级慢慢养回来。",
+      "宠物窗口（Ctrl+P）：宠物栏 5 格，状态钮轮换休息 → 待命（最多 4 只）→ 出战（1 只）；战斗中按「换宠物」叫出待命的，新宠物下一回合才行动。",
+      "宠物店可以买宠物、寄放（50 + 等级×4 石币）与领回；寄放的宠物不占宠物栏。",
+      "跟玩家交换宠物：面向对方按「交易」钮，窗口里选宠物放上去，两边都锁定并按确定才完成交换；也可以摆摊标价卖宠物。",
+      "改名只有捕获这只宠物的人能改；丢出就是放生，丢在地上的宠物只有丢的人能捡回，30 秒后消失。",
+    ],
+  },
+  {
+    id: "riding", title: "骑乘",
+    lines: [
+      "能骑的宠物忠诚度到 100 时，宠物窗口会出现「骑乘」钮；骑着时再按一次就下来。",
+      "条件：骑乘训练师的课程等级要够（四个家族村庄都有训练师）、宠物最多比人高 10 级、转生过的宠物不能骑。",
+      "证书骑宠要先用对应的骑乘书学会；四色老虎按人物颜色；庄园骑宠（蓝暴、红暴）不用加入家族，用那个庄园的骑乘书学会就能骑。",
+      "不知道还差什么：宠物窗口的详细资料第一行会写这只能不能骑、还缺哪些条件。",
+      "骑着打仗时人与骑宠攻防速合并、挨打分摊伤害，骑宠 HP 到 0 就落马；骑宠也分到经验，回复道具与咒术按两边缺多少的比例分。",
+    ],
+  },
+  {
+    id: "party", title: "组队",
+    lines: [
+      "组队：对方开着「组队」开关（Ctrl+Q 游戏设定）时，面向他按画面上方的「组队」钮就加入他的队伍，最多 5 人；再按一次离队。",
+      "队员跟着队长一格一格走，队长传送全队一起走；聊天可用队伍频道。",
+      "状态窗口（Ctrl+S）的「队伍」钮切到队伍页，看自己、宠物与每个队员的 HP/MP，队长可以踢人。",
+      "组队中不能用传送员、不能交易、不能摆摊，要做这些先离队。",
+      "战斗中按「求救」，别人面向你按画面上方的「参战」就能加入帮忙；加不进去的会变成观战。",
+      "组队练级与打任务怪都比单人稳，尤其新手期先组队再走远路。",
+    ],
+  },
+  {
+    id: "rebirth", title: "转生条件与路线",
+    lines: [
+      "转生找精灵王：漆黑的洞窟地下 20 楼坐标 (31,28)，打败帖拉所依朵后传送过去；最多 6 转。",
+      "条件：80 级以上、做完考古家任务（事件 39、40、42、46），带这一转的守护兽——1～4 转依次大地、水、火、风，5 转四只带齐。",
+      "6 转再加：一只 2 转的乌力乌力/凯比/克克尔/威伯、事件 63、136、175、176、15 个魔界之门碎片。",
+      "出发前把可分配点数加完；守护兽会被收走，并按出生村拿到一只转生宠物。",
+      "转生后变回 1 级、经验归零，点数变成转生次数 × 10，任务旗标大部清掉可再做；原总和、主要任务与转生等级越高，新数值越高。",
+      "路线：80 级后任务窗口会列「转生的条件·四个洞窟」，做齐后列「漆黑洞窟·找精灵王转生」并自动追踪，照提示走。",
+      "宠物转生：带自己的 79 级玛蕾菲雅找精灵王，选 80 级以上、未转满 2 次的宠物（骑着不行），重算成长变回 1 级。",
+    ],
+  },
+  {
+    id: "events", title: "活动与公告",
+    lines: [
+      "服务器举办限时活动时，开始与结束会以公告通知：登录画面公告、聊天栏的世界频道讯息，以及上线时的提示。",
+      "活动内容（例如经验或掉落倍率、适用时段）以当次公告写明的为准；没有公告时就是平常的倍率，不要把活动当成常驻。",
+      "看到活动公告先看清起止时间与条件，再决定要不要组队冲级或刷掉落；活动结束前留一点时间回村整理。",
+      "平常的玩法节奏：任务窗口的可接任务、组队练级、抓宠与骑乘课程、家族与庄园，都是长期目标，不用等活动才开始。",
+      "这份指南随时在画面左上「新手指南」钮打开；登录画面的「公告 / 新手教程」也有速览版。",
+    ],
+  },
+];
+
+/** 登录公告面板的内容（速览版，详细版在游戏内指南） */
+export const LOGIN_ANNOUNCE: [string, string[]][] = [
+  ["欢迎来到石器时代", ["使用账号与密码登录；新玩家请先注册账号。", "注册时填写的安全码可用于找回密码，请妥善保存。"]],
+  ["新手速览", [
+    "出生村先登记记录点、认护士与道具店，再按画面上方「任务查询」看可接任务。",
+    "村子周边遇敌练级，每升一级在状态窗口（Ctrl+S）分配 3 点点数。",
+    "战斗中按「捕捉」抓宠物（敌人 HP 越少越好抓）；宠物窗口 Ctrl+P 管出战与待命。",
+    "能骑的宠物忠诚 100 时宠物窗口有「骑乘」钮；组队按画面上方「组队」钮（最多 5 人）。",
+    "80 级以上做完考古家任务、带齐守护兽，可找精灵王转生；限时活动以公告为准。",
+    "进游戏后按画面左上「新手指南」，有练级、宠物、骑乘、组队、转生、活动的详细说明。",
+  ]],
+  ["操作提示", ["电脑：鼠标点击移动，右键取消或拾取。", "手机/平板：可用虚拟摇杆与动作按钮（设定中可开关）。", "语言可在右上角切换繁体中文 / 简体中文。"]],
+];
+
+/** 登录「新手教程」面板：指南章节 + 全屏说明（分页面板逐页显示） */
+export const LOGIN_TUTORIAL: [string, string[]][] = [
+  ...GUIDE_SECTIONS.map((s): [string, string[]] => [s.title, s.lines]),
+  ["电脑全屏", ["按浏览器全屏键或把窗口最大化，画面会自动填满宽屏。"]],
+  ["Android 全屏", ["用浏览器菜单「加到主画面」，再从主画面图标打开。", "横放手机可获得更宽的游戏画面。"]],
+  ["iOS 全屏", ["Safari 分享按钮 →「加到主画面」，再从主画面图标打开。", "横放并收起工具栏，底部按钮会避开安全区。"]],
+];
+
+// ---------------------------------------------------------------------------
+// 第一次进游戏的提示横额：看过一次就记在 localStorage，之后不再出现（指南钮常驻左上）
+
+export const GUIDE_SEEN_KEY = "sa.guide.seen.v1";
+export function shouldShowGuideHint(seen: string | null): boolean { return seen !== "1"; }
+
+/** 按全角字数折行（指南窗口内容栏用；半角算半个字） */
+export function wrapGuideText(text: string, maxChars: number): string[] {
+  const out: string[] = [];
+  let line = "", w = 0;
+  for (const ch of text) {
+    const cw = ch.charCodeAt(0) < 0x100 ? 0.5 : 1;
+    if (line && w + cw > maxChars) { out.push(line); line = ""; w = 0; }
+    line += ch; w += cw;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+const W = 9, H = 10;             // 指南窗口 576×480（800 置中坐标）
+const X = (800 - W * 64) / 2, Y = 56;
+
+export class GuideWindow {
+  open = false;
+  private section = 0;
+  private seen: boolean;
+  constructor() {
+    let v: string | null = null;
+    try { v = localStorage.getItem(GUIDE_SEEN_KEY); } catch { /* 无痕模式等读不了，当没看过 */ }
+    this.seen = !shouldShowGuideHint(v);
+  }
+  private markSeen() {
+    this.seen = true;
+    try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 存不了就算了，今次有效 */ }
+  }
+  toggle() { this.open = !this.open; if (this.open) this.markSeen(); }
+
+  /** 左上常驻入口钮 + 第一次的提示横额（真坐标、origin 0 区段内调用；不挡其他操作） */
+  frameEntry(ui: Ui) {
+    const bx = 16, by = 62, bw = 104, bh = 26;
+    const hover = ui.hovered("guide-open");
+    ui.box(bx, by, bx + bw, by + bh, hover ? "rgba(138,90,43,0.92)" : "rgba(74,48,24,0.88)", true);
+    ui.box(bx, by, bx + bw, by + bh, "#e6c078", false);
+    if (ui.text(bx + 14, by + 6, "新手指南", FONT.YELLOW, "guide-open")) this.toggle();
+    if (hover) ui.bottomLine = "练级路线、宠物捕捉与交换、骑乘、组队、转生与活动的说明。";
+    if (this.seen || this.open) return;
+    // 提示横额：置中一条，只占自己的热区，点「知道了」或打开指南就不再出现
+    const hw = Math.min(560, VIEW_W - 32), hx = (VIEW_W - hw) / 2, hy = 100;
+    ui.box(hx, hy, hx + hw, hy + 58, "rgba(12,10,8,0.88)", true);
+    ui.box(hx, hy, hx + hw, hy + 58, "#c8a060", false);
+    ui.text(hx + 18, hy + 10, "第一次来？先看新手指南：练级、抓宠、骑乘、组队、转生一次讲清。", FONT.WHITE);
+    if (ui.text(hx + 18, hy + 34, "【 打开新手指南 】", FONT.YELLOW, "guide-hint-open")) { this.open = true; this.markSeen(); }
+    if (ui.text(hx + hw - 110, hy + 34, "【 知道了 】", FONT.AQUA, "guide-hint-close")) this.markSeen();
+  }
+
+  /** 指南窗口本体（800 置中坐标）：左栏章节、右栏内容，随时可关 */
+  frameWindow(ui: Ui, rects: [number, number, number, number][]) {
+    if (!this.open) return;
+    ui.originX = viewOx();
+    ui.window(X, Y, W, H, "guide-wnd");
+    rects.push([X + viewOx(), Y, X + viewOx() + W * 64, Y + H * 48]);
+    ui.box(X + 22, Y + 14, X + W * 64 - 22, Y + H * 48 - 14, "rgba(0,0,0,0.45)", true);
+    ui.text(X + 36, Y + 24, "新手指南", FONT.YELLOW, undefined, 18);
+    GUIDE_SECTIONS.forEach((s, i) => {
+      const ty = Y + 64 + i * 34, on = i === this.section;
+      if (on) ui.box(X + 30, ty - 5, X + 150, ty + 21, "rgba(200,160,96,0.35)", true);
+      if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) this.section = i;
+    });
+    const s = GUIDE_SECTIONS[this.section];
+    let cy = Y + 64;
+    for (const line of s.lines) {
+      for (const part of wrapGuideText(line, 27)) {
+        if (cy > Y + H * 48 - 64) break;
+        ui.text(X + 168, cy, part, FONT.WHITE);
+        cy += 19;
+      }
+      cy += 6;
+    }
+    ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.open = false;
+  }
+}
