@@ -81,9 +81,10 @@ type entity struct {
 	warOut           bool         // 家族对战里倒下 / 逃跑过，等着被送出场（fmwar.go）
 	gm               bool         // 账号在 World.GMs 里（上线时定）
 	account          string       // 登录账号名（GM 的 /setpw、/setsecret 用）
+	ip               string       // 来源 IP（GM /banip 用）
 	questDirty       bool         // 任务旗标改过、任务日志还没重送（quest.go）
 	questSig         string       // 上次送出的任务日志签名（道具栏变动后比对，quest.go refreshQuests）
-	muteUntil        time.Time    // GM 的 /mute：这之前不能说话（不存档）
+	muteUntil        time.Time    // GM 的 /mute：这之前不能说话（持久化在 account_mutes，上线时读入）
 	mind             int          // 留在头上的心情图示（CHAR_MIND_NUM：睡觉 / 咖啡 / 强调）
 	worldSentAt      time.Time    // 上次在世界频道说话（CHAR_WORKWORLDSENDTIME）
 	chatTokens       float64      // 说话的令牌桶（chatBurst 满、每秒回 chatPerSecond），刷屏的句子直接丢掉
@@ -138,6 +139,7 @@ type World struct {
 	Rules Rules
 	// panics 是 safe 拦下的 panic 次数
 	panics    atomic.Int64
+	gmReplyTx string            // 最近一条 GM 指令的回应（审计 result 用，只在世界协程读写）
 	buses     []*entity         // 会走动的 NPC（bus.go tickBuses）
 	warPlace  map[int]*warPlace // 对战场的位置（fmwar.go warPlaces，算一次）
 	qhints    map[int]string    // 事件编号 → 相关 NPC 的提示（quest.go questHints，算一次）
@@ -343,6 +345,14 @@ func (w *World) Enter(c store.Character, cl Client) {
 		if a, ok := cl.(interface{ Account() string }); ok {
 			e.account = a.Account()
 			e.gm = w.GMs[strings.ToLower(e.account)]
+			if until, err := w.db.MuteUntil(context.Background(), e.account); err == nil {
+				e.muteUntil = until // 持久禁言：重登也还在
+			} else {
+				w.log.Error("读禁言状态失败", "account", e.account, "err", err)
+			}
+		}
+		if a, ok := cl.(interface{ IP() string }); ok {
+			e.ip = a.IP()
 		}
 		e.inv = parseInventory(c.Items)
 		w.unequipProfession(e)
@@ -491,7 +501,7 @@ func (w *World) Move(charID, x, y, dir int) {
 		w.broadcastMove(e)
 		w.partyFollow(e, ox, oy)
 		w.petFollowStep(e) // 溜着的宠物跟上来
-		e.stay = false // 走一步就不再原地遇敌（clearStayEncount）
+		e.stay = false     // 走一步就不再原地遇敌（clearStayEncount）
 		w.rollEncounter(e)
 	})
 }

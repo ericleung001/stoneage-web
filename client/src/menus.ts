@@ -15,7 +15,6 @@ import { MailWindow } from "./mail.ts";
 import { FamilyWindow } from "./family.ts";
 import { PetWindow } from "./pets.ts";
 import { MapWindow } from "./worldmap.ts";
-import { md5 } from "./md5.ts";
 import { VendorWindow } from "./vendor.ts";
 import type { Field } from "./field.ts";
 import type { Assets } from "./assets.ts";
@@ -129,7 +128,7 @@ export interface MenuHost {
   vendor(cmd: string, title: string, kinds: number[], slots: number[], prices: number[]): void; // 摆摊（Vendor）
   partyKick(slot: number): void;                // 状态窗口队伍页的踢人（lssproto_KTEAM_send）
   accountReq(): void;                           // 系统窗口"个人信息"：要账号资料（AccountInfoReq）
-  changePassword(old: string, password: string): void; // 都是 MD5
+  changePassword(old: string, password: string): void; // 明文，经 WSS 送出
   changeSecret(password: string, secret: string): void;
 
 
@@ -551,7 +550,7 @@ export class Menus {
 
   // ---------------- 个人信息（H5 新增：原版这一项是私服的充值 / 卡密资料）----------------
   // 账号名、注册日期、角色数、有没有安全码（AccountInfo），下面两组表单：旧密码 / 新密码 / 确认 → 修改密码；
-  // 目前密码 / 新安全码 → 修改安全码。密码与安全码都只送 MD5；结果（AccountResult）写在聊天栏。
+  // 目前密码 / 新安全码 → 修改安全码。明文经 WSS 送出、服务端哈希储存；结果（AccountResult）写在聊天栏。
   private account: S2CAccountInfo | null = null;
   private acctBoxes: InputBox[] = [];
 
@@ -597,16 +596,16 @@ export class Menus {
     if (ui.text(wx + 146, wy + 244, "【 修改密码 】", FONT.GREEN, "acct-pw")) {
       if (v(0).length < 8 || v(1).length < 8 || v(1).length > 64) this.host.chat("密码要 8–64 位。", FONT.RED);
       else if (v(1) !== v(2)) this.host.chat("两次输入的新密码不一样。", FONT.RED);
-      else this.host.changePassword(md5(v(0)), md5(v(1)));
+      else this.host.changePassword(v(0), v(1));
     }
     ui.text(x, wy + 266, "修改安全码（找回密码用）", FONT.AQUA);
     row(wy + 290, "目前密码", 3); row(wy + 316, "新安全码", 4);
     if (ui.text(wx + 146, wy + 342, "【 修改安全码 】", FONT.GREEN, "acct-secret")) {
       if (v(3).length < 8) this.host.chat("请输入目前的密码。", FONT.RED);
       else if (v(4).length < 4 || v(4).length > 32) this.host.chat("安全码要 4–32 位。", FONT.RED);
-      else this.host.changeSecret(md5(v(3)), md5(v(4)));
+      else this.host.changeSecret(v(3), v(4));
     }
-    ui.text(x, wy + 372, "改好之后结果显示在聊天栏；密码与安全码不会以明文送出。", FONT.GRAY);
+    ui.text(x, wy + 372, "改好之后结果显示在聊天栏；密码经加密连线送出，服务端只存杂凑。", FONT.GRAY);
     if (this.item(wx + W * 32 - 28, wy + H * 48 - 36, "返　回", "acct-back", FONT.AQUA)) this.go("main");
   }
 

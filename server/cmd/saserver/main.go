@@ -64,6 +64,46 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// 数据库自动备份：开机后不久先备一份（顺便验证备份路径可用），之后按间隔备，停机前再备一份
+	backupDir, backupEvery, backupKeep := cfg.backupSettings()
+	backupDone := make(chan struct{})
+	if backupEvery > 0 {
+		log.Info("数据库自动备份", "dir", backupDir, "every", backupEvery, "keep", backupKeep)
+		go func() {
+			defer close(backupDone)
+			backup := func(why string) {
+				bctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				defer cancel()
+				if path, err := db.Backup(bctx, backupDir, backupKeep); err != nil {
+					log.Error("数据库备份失败", "why", why, "err", err)
+				} else {
+					log.Info("数据库备份完成", "why", why, "file", path)
+				}
+			}
+			select {
+			case <-time.After(time.Minute):
+				backup("开机")
+			case <-ctx.Done():
+				backup("停机前")
+				return
+			}
+			tick := time.NewTicker(backupEvery)
+			defer tick.Stop()
+			for {
+				select {
+				case <-tick.C:
+					backup("定时")
+				case <-ctx.Done():
+					backup("停机前")
+					return
+				}
+			}
+		}()
+	} else {
+		close(backupDone)
+		log.Warn("数据库自动备份已停用（backupIntervalHours 为负数）")
+	}
+
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
 	var lines []*server.Line
 	var wg sync.WaitGroup
@@ -149,6 +189,11 @@ func main() {
 		os.Exit(1)
 	}
 	<-worldDone
+	select {
+	case <-backupDone: // 等停机前备份写完才退出
+	case <-time.After(30 * time.Second):
+		log.Warn("停机前备份超时，先退出")
+	}
 	log.Info("已退出，在线角色位置已保存")
 }
 

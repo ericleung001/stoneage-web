@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"sa/server/internal/proto"
 	"sa/server/internal/store"
@@ -14,9 +15,11 @@ import (
 type gmClient struct {
 	fakeClient
 	account string
+	ip      string
 }
 
 func (c *gmClient) Account() string { return c.account }
+func (c *gmClient) IP() string      { return c.ip }
 
 func TestGMOnlyForConfiguredAccounts(t *testing.T) {
 	w, db, _ := setup(t)
@@ -325,14 +328,14 @@ func TestGMDetailAndMore(t *testing.T) {
 	})
 }
 
-// GM 替在线玩家改密码 / 安全码（/setpw、/setsecret）：存进账号的是 MD5，之后用那个密码能通过验证。
+// GM 替在线玩家改密码 / 安全码（/setpw、/setsecret）：明文交给 store 哈希，之后用那个密码能通过验证。
 func TestGMSetPasswordAndSecret(t *testing.T) {
 	w, db, _ := setup(t)
 	w.GMs = map[string]bool{"boss": true}
 	ctx := context.Background()
 	gmc := newChar(t, db, "Boss", 1000, 47, 82)
 	w.Enter(gmc, &gmClient{account: "boss"})
-	if _, err := db.CreateAccount(ctx, "victim_acc", "00000000000000000000000000000000", ""); err != nil {
+	if _, err := db.CreateAccount(ctx, "victim_acc", "oldpassword1", ""); err != nil {
 		t.Fatal(err)
 	}
 	pc := newChar(t, db, "受害者", 1000, 48, 82)
@@ -347,10 +350,82 @@ func TestGMSetPasswordAndSecret(t *testing.T) {
 	if !strings.Contains(fmtMsgs(pcl.take()), "GM 替你改了") {
 		t.Error("玩家应收到通知")
 	}
-	if _, err := db.Authenticate(ctx, "victim_acc", "fc3ff98e8c6a0d3087d515c0473f8677"); err != nil { // md5("hello world!")
+	if _, err := db.Authenticate(ctx, "victim_acc", "hello world!"); err != nil { // md5("hello world!")
 		t.Fatalf("新密码应能验证：%v", err)
 	}
-	if err := db.ResetPassword(ctx, "victim_acc", "81dc9bdb52d04dc20036dbd8313ed055", "00000000000000000000000000000000"); err != nil { // md5("1234")
+	if err := db.ResetPassword(ctx, "victim_acc", "1234", "newpassword1"); err != nil { // md5("1234")
 		t.Fatalf("新安全码应能找回密码：%v", err)
+	}
+}
+
+// GM 封号 / 封 IP / 持久禁言 / 审计：封了踢下线且 store 查得到；禁言重登还在；
+// 全部 GM 指令（包括改密码，参数遮掉）都进 gm_audit。
+func TestGMBanMuteAudit(t *testing.T) {
+	w, db, _ := setup(t)
+	w.GMs = map[string]bool{"boss": true}
+	ctx := context.Background()
+	gmc := newChar(t, db, "Boss", 1000, 47, 82)
+	w.Enter(gmc, &gmClient{account: "boss", ip: "9.9.9.9"})
+	if _, err := db.CreateAccount(ctx, "bad_acc", "password123", "secret1234"); err != nil {
+		t.Fatal(err)
+	}
+	pc := newChar(t, db, "坏人", 1000, 48, 82)
+	pcl := &gmClient{account: "bad_acc", ip: "1.2.3.4"}
+	w.Enter(pc, pcl)
+	w.Do(func() {})
+
+	// 禁言持久化
+	w.GmCommand(int(gmc.ID), "/mute 坏人 30")
+	w.Do(func() {})
+	if until, _ := db.MuteUntil(ctx, "bad_acc"); until.Before(time.Now().Add(20 * time.Minute)) {
+		t.Fatalf("禁言应持久化，until=%v", until)
+	}
+	// 改密码进审计但遮掉新密码
+	w.GmCommand(int(gmc.ID), "/setpw 坏人 newpassword9")
+	w.Do(func() {})
+	// 封号：踢下线 + store 查得到
+	w.GmCommand(int(gmc.ID), "/ban 坏人 7 刷屏外挂")
+	w.Do(func() {})
+	if b, _ := db.CheckBan(ctx, "bad_acc", ""); !b.Banned || b.Reason != "刷屏外挂" {
+		t.Fatalf("封号应持久化：%+v", b)
+	}
+	w.Do(func() {
+		if w.players[int(pc.ID)] != nil {
+			t.Error("被封玩家应已下线")
+		}
+	})
+	// 解封 + 封 IP（按账号名解封不在线也可以）
+	w.GmCommand(int(gmc.ID), "/unban bad_acc")
+	w.GmCommand(int(gmc.ID), "/banip 坏人 0") // 人已下线：应回找不到，不封
+	w.Do(func() {})
+	if b, _ := db.CheckBan(ctx, "bad_acc", ""); b.Banned {
+		t.Fatal("解封后不应被封")
+	}
+	// 审计：mute / setpw（遮罩）/ ban / unban 都在
+	rows, err := db.ListAudit(ctx, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := ""
+	for _, r := range rows {
+		joined += r.Command + " | " + r.Result + "\n"
+		if strings.Contains(r.Command, "newpassword9") {
+			t.Fatalf("审计不应记明文密码：%q", r.Command)
+		}
+	}
+	for _, want := range []string{"/mute 坏人 30", "/setpw 坏人 ***", "/ban 坏人 7 刷屏外挂", "/unban bad_acc"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("审计缺 %q，现有：\n%s", want, joined)
+		}
+	}
+	// 非 GM 送指令：不执行，但记审计
+	nc := newChar(t, db, "路人", 1000, 49, 82)
+	w.Enter(nc, &gmClient{account: "路人"})
+	w.Do(func() {})
+	w.GmCommand(int(nc.ID), "/gold 999999")
+	w.Do(func() {})
+	rows, _ = db.ListAudit(ctx, 5)
+	if len(rows) == 0 || !strings.Contains(rows[0].Result, "拒绝") {
+		t.Fatalf("非 GM 尝试应记审计：%+v", rows)
 	}
 }

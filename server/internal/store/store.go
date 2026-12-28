@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -77,14 +76,28 @@ type Character struct {
 }
 
 type Store interface {
-	// 账号：password / secret 都是客户端算好的 MD5（32 位十六进制），服务端照存、照比对；secret 是注册时填的安全码，重设密码用
+	// 账号：password / secret 是明文（客户端经 TLS/WSS 送来），服务端用 Argon2id 哈希储存（credential.go）；
+	// secret 是注册时填的安全码，重设密码用；空字串表示没设安全码
 	CreateAccount(ctx context.Context, name, password, secret string) (Account, error)
 	Authenticate(ctx context.Context, name, password string) (Account, error)
 	// ResetPassword 用安全码重设密码：账号不存在或安全码不对回 ErrBadLogin，账号没有安全码（改版前注册的）回 ErrNoSecret
 	ResetPassword(ctx context.Context, name, secret, password string) error
-	// SetPassword / SetSecret 是 GM 替账号改密码 / 安全码（值同样是 MD5）；账号不存在回 ErrBadLogin
+	// SetPassword / SetSecret 是改密码 / 安全码（明文，服务端哈希）；账号不存在回 ErrBadLogin
 	SetPassword(ctx context.Context, name, password string) error
 	SetSecret(ctx context.Context, name, secret string) error
+	// 封号 / 禁言 / GM 审计（moderation.go）：until 零值 = 永久
+	BanAccount(ctx context.Context, name string, until time.Time, reason, by string) error
+	UnbanAccount(ctx context.Context, name string) error
+	BanIP(ctx context.Context, ip string, until time.Time, reason, by string) error
+	UnbanIP(ctx context.Context, ip string) error
+	CheckBan(ctx context.Context, name, ip string) (BanInfo, error)
+	MuteAccount(ctx context.Context, name string, until time.Time, reason, by string) error
+	UnmuteAccount(ctx context.Context, name string) error
+	MuteUntil(ctx context.Context, name string) (time.Time, error)
+	AddAudit(ctx context.Context, e AuditEntry) error
+	ListAudit(ctx context.Context, limit int) ([]AuditEntry, error)
+	// Backup 用 VACUUM INTO 快照到 dir 并保留 keep 份（backup.go）
+	Backup(ctx context.Context, dir string, keep int) (string, error)
 	// AccountInfo 是系统窗口"个人信息"要的：账号名、注册时间、有没有设安全码
 	AccountInfo(ctx context.Context, id int64) (AccountInfo, error)
 	// 登录令牌（token.go）：IssueToken 发一个新令牌（remember 是"记住我"的长期令牌）；TokenLogin 用账号名 + 令牌登录，
@@ -204,13 +217,16 @@ var migrations = []string{
 	`CREATE INDEX IF NOT EXISTS login_tokens_account ON login_tokens(account_id)`,
 }
 
-// OpenSQLite 打开（必要时创建）数据库文件。
+// OpenSQLite 打开（必要时创建）数据库文件：先跑无版本的增量加列，再跑版本化 migration
+// （migrate.go；既有库升级前会先快照一份在库档旁边）。
 func OpenSQLite(path string) (Store, error) {
+	existed := dbFileExisted(path)
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite 单写者；M1 的写入量很小
+	st := &sqliteStore{db}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("建表：%w", err)
@@ -221,16 +237,32 @@ func OpenSQLite(path string) (Store, error) {
 			return nil, fmt.Errorf("升级表结构：%w", err)
 		}
 	}
-	return &sqliteStore{db}, nil
+	if err := st.runVersionedMigrations(context.Background(), path, existed); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("升级表结构：%w", err)
+	}
+	return st, nil
 }
 
-// passwordKey 是存进 pass_hash 的内容：客户端已经把密码算成 MD5（32 位十六进制，session.go 检查格式），服务端照存、照比对，
-// 不再做 PBKDF2（pass_salt 栏位留着但是空的）。大小写统一成小写，免得两边的十六进制写法不同。
-func passwordKey(password string) []byte { return []byte(strings.ToLower(password)) }
+// hashSecret 哈希安全码；空字串（没设安全码）存空值，AccountInfo 靠它判断有没有设。
+func hashSecret(secret string) ([]byte, error) {
+	if secret == "" {
+		return []byte{}, nil
+	}
+	return hashCredential(secret)
+}
 
 func (s *sqliteStore) CreateAccount(ctx context.Context, name, password, secret string) (Account, error) {
+	passHash, err := hashCredential(password)
+	if err != nil {
+		return Account{}, err
+	}
+	secretHash, err := hashSecret(secret)
+	if err != nil {
+		return Account{}, err
+	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO accounts(name, pass_hash, pass_salt, secret, created_at) VALUES(?,?,?,?,?)`,
-		name, passwordKey(password), []byte{}, passwordKey(secret), time.Now().Unix())
+		name, passHash, []byte{}, secretHash, time.Now().Unix())
 	if err != nil {
 		if isUnique(err) {
 			return Account{}, ErrExists
@@ -246,6 +278,7 @@ func (s *sqliteStore) ResetPassword(ctx context.Context, name, secret, password 
 	var stored []byte
 	err := s.db.QueryRowContext(ctx, `SELECT id, secret FROM accounts WHERE name = ?`, name).Scan(&id, &stored)
 	if errors.Is(err, sql.ErrNoRows) {
+		dummyVerify(secret)
 		return ErrBadLogin
 	}
 	if err != nil {
@@ -254,10 +287,20 @@ func (s *sqliteStore) ResetPassword(ctx context.Context, name, secret, password 
 	if len(stored) == 0 {
 		return ErrNoSecret
 	}
-	if subtle.ConstantTimeCompare(stored, passwordKey(secret)) != 1 {
+	if ok, _ := verifyCredential(stored, secret); !ok {
 		return ErrBadLogin
 	}
-	if _, err = s.db.ExecContext(ctx, `UPDATE accounts SET pass_hash = ?, pass_salt = X'' WHERE id = ?`, passwordKey(password), id); err != nil {
+	passHash, err := hashCredential(password)
+	if err != nil {
+		return err
+	}
+	// 安全码明文在手，顺便把旧格式的安全码也升级成直哈希
+	secretHash, err := hashCredential(secret)
+	if err != nil {
+		return err
+	}
+	if _, err = s.db.ExecContext(ctx, `UPDATE accounts SET pass_hash = ?, pass_salt = X'', secret = ? WHERE id = ?`,
+		passHash, secretHash, id); err != nil {
 		return err
 	}
 	return s.revokeAccountTokens(ctx, id) // 密码换了：记住的登录都作废
@@ -284,19 +327,30 @@ func (s *sqliteStore) AccountInfo(ctx context.Context, id int64) (AccountInfo, e
 }
 
 func (s *sqliteStore) SetPassword(ctx context.Context, name, password string) error {
-	if err := s.setAccountField(ctx, "pass_hash", name, passwordKey(password)); err != nil {
+	passHash, err := hashCredential(password)
+	if err != nil {
+		return err
+	}
+	if err := s.setAccountField(ctx, "pass_hash", name, passHash); err != nil {
 		return err
 	}
 	// 密码换了（玩家自己改、GM /setpw）：记住的登录都作废
-	_, err := s.db.ExecContext(ctx, `DELETE FROM login_tokens WHERE account_id = (SELECT id FROM accounts WHERE name = ?)`, name)
+	_, err = s.db.ExecContext(ctx, `DELETE FROM login_tokens WHERE account_id = (SELECT id FROM accounts WHERE name = ?)`, name)
 	return err
 }
 
 func (s *sqliteStore) SetSecret(ctx context.Context, name, secret string) error {
-	return s.setAccountField(ctx, "secret", name, passwordKey(secret))
+	secretHash, err := hashSecret(secret)
+	if err != nil {
+		return err
+	}
+	return s.setAccountField(ctx, "secret", name, secretHash)
 }
 
 func (s *sqliteStore) setAccountField(ctx context.Context, col, name string, v []byte) error {
+	if col != "pass_hash" && col != "secret" { // 栏位名拼进 SQL，只准这两个内部常数
+		return fmt.Errorf("不认得的账号栏位 %q", col)
+	}
 	res, err := s.db.ExecContext(ctx, `UPDATE accounts SET `+col+` = ? WHERE name = ?`, v, name)
 	if err != nil {
 		return err
@@ -314,20 +368,27 @@ func (s *sqliteStore) AccountExists(ctx context.Context, name string) (bool, err
 }
 
 func (s *sqliteStore) Authenticate(ctx context.Context, name, password string) (Account, error) {
-
 	var a Account
 	var hash, salt []byte
 	err := s.db.QueryRowContext(ctx, `SELECT id, name, pass_hash, pass_salt FROM accounts WHERE name = ?`, name).
 		Scan(&a.ID, &a.Name, &hash, &salt)
 	if errors.Is(err, sql.ErrNoRows) {
+		dummyVerify(password) // 回应时间与密码错误看齐，免得猜账号存不存在
 		return Account{}, ErrBadLogin
 	}
 	if err != nil {
 		return Account{}, err
 	}
-	_ = salt // 旧版（PBKDF2）的账号：hash 是 32 字节的派生值、salt 非空，对不上 MD5，只能重新注册
-	if subtle.ConstantTimeCompare(hash, passwordKey(password)) != 1 {
+	_ = salt // pass_salt 是旧版栏位，新格式的盐在 PHC 字串里
+	ok, upgrade := verifyCredential(hash, password)
+	if !ok {
 		return Account{}, ErrBadLogin
+	}
+	if upgrade {
+		// 旧 MD5（或包过的）验证成功：明文在手，立刻换成 Argon2id 直哈希
+		if newHash, err := hashCredential(password); err == nil {
+			_, _ = s.db.ExecContext(ctx, `UPDATE accounts SET pass_hash = ?, pass_salt = X'' WHERE id = ?`, newHash, a.ID)
+		}
 	}
 	return a, nil
 }

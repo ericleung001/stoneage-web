@@ -35,12 +35,17 @@ type Config struct {
 	// 或只在内网/VPN 里跑时才开；预设关，对外没 TLS 直接拒绝启动，免得忘了配证书就裸奔
 	AllowInsecure bool `yaml:"allowInsecure"`
 	// TrustedProxies 是受信任的反向代理 IP/CIDR：只有对端在里面才看 X-Forwarded-For 取玩家真 IP（限速用）
-	TrustedProxies []string    `yaml:"trustedProxies"`
-	MaxConns       int         `yaml:"maxConns"`      // 同时连线数上限（还没登录的也算），0 用预设 2000
-	MaxConnsPerIP  int         `yaml:"maxConnsPerIP"` // 每个 IP 的同时连线数上限，0 用预设 50
-	Log            string      `yaml:"log"`           // 日志等级：debug / info / warn / error
-	MaxChars       int         `yaml:"maxChars"`      // 每个账号的角色位（原版 2）
-	Rules          RulesConfig `yaml:"rules"`         // 游戏规则（world.Rules）
+	TrustedProxies []string `yaml:"trustedProxies"`
+	MaxConns       int      `yaml:"maxConns"`      // 同时连线数上限（还没登录的也算），0 用预设 2000
+	MaxConnsPerIP  int      `yaml:"maxConnsPerIP"` // 每个 IP 的同时连线数上限，0 用预设 50
+	// 数据库自动备份（VACUUM INTO 快照）：BackupDir 空 = db 档旁边的 backups/ 目录；
+	// BackupIntervalHours 0 用预设 24，负数停用；BackupKeep 0 用预设 7 份
+	BackupDir           string      `yaml:"backupDir"`
+	BackupIntervalHours int         `yaml:"backupIntervalHours"`
+	BackupKeep          int         `yaml:"backupKeep"`
+	Log                 string      `yaml:"log"`      // 日志等级：debug / info / warn / error
+	MaxChars            int         `yaml:"maxChars"` // 每个账号的角色位（原版 2）
+	Rules               RulesConfig `yaml:"rules"`    // 游戏规则（world.Rules）
 }
 
 // RulesConfig 是 config.yaml 的 rules，对应 world.Rules（时间都以秒为单位）。没写的项目用原版的值。
@@ -201,6 +206,9 @@ func (c Config) checkNetwork() error {
 	if c.MaxConns < 0 || c.MaxConnsPerIP < 0 {
 		return errors.New("maxConns / maxConnsPerIP 不能是负数（0 用预设值）")
 	}
+	if c.BackupIntervalHours > 24*30 || c.BackupKeep < 0 || c.BackupKeep > 365 {
+		return errors.New("backupIntervalHours 要在 -1..720（0 用预设 24，负数停用），backupKeep 要在 0..365（0 用预设 7）")
+	}
 	for _, s := range c.TrustedProxies {
 		if _, err := netip.ParsePrefix(strings.TrimSpace(s)); err != nil {
 			if _, err := netip.ParseAddr(strings.TrimSpace(s)); err != nil {
@@ -233,7 +241,7 @@ func loadConfig() (Config, string, error) {
 		}
 	}
 	base := filepath.Dir(path)
-	for _, p := range []*string{&cfg.Data, &cfg.DB, &cfg.Assets, &cfg.Client, &cfg.TLSCert, &cfg.TLSKey} {
+	for _, p := range []*string{&cfg.Data, &cfg.DB, &cfg.Assets, &cfg.Client, &cfg.TLSCert, &cfg.TLSKey, &cfg.BackupDir} {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(base, *p)
 		}
@@ -260,4 +268,24 @@ func loadConfig() (Config, string, error) {
 		return cfg, path, err
 	}
 	return cfg, path, nil
+}
+
+// backupSettings 回传实际用的备份目录 / 间隔 / 保留份数（0 用预设，间隔负数 = 停用）。
+func (c Config) backupSettings() (dir string, every time.Duration, keep int) {
+	dir = c.BackupDir
+	if dir == "" {
+		dir = filepath.Join(filepath.Dir(c.DB), "backups")
+	}
+	hours := c.BackupIntervalHours
+	if hours == 0 {
+		hours = 24
+	}
+	if hours > 0 {
+		every = time.Duration(hours) * time.Hour
+	}
+	keep = c.BackupKeep
+	if keep == 0 {
+		keep = 7
+	}
+	return dir, every, keep
 }

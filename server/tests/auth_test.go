@@ -12,8 +12,8 @@ import (
 	"sa/server/internal/store"
 )
 
-// 注册时要有安全码；客户端送的密码与安全码都是 32 位十六进制的 MD5，不是的一律拒绝。
-const testSecret = "0cc175b9c0f1b6a831c399e269772661" // md5("a")
+// 注册时要有安全码；密码 8–64 位、安全码 4–32 位，服务端检查，不合政策的一律拒绝。
+const testSecret = "secret1234"
 
 func register(t *testing.T, c *client, account string) {
 	t.Helper()
@@ -31,9 +31,9 @@ func TestRegisterNeedsSecret(t *testing.T) {
 	if r := c.expect("AuthResult"); r["ok"] != false || !strings.Contains(r["message"].(string), "安全码") {
 		t.Fatalf("没有安全码不应注册成功：%v", r)
 	}
-	c.send(&proto.Register{Account: "badsecret", Password: testPw, Secret: "1234"})
+	c.send(&proto.Register{Account: "badsecret", Password: testPw, Secret: "123"})
 	if r := c.expect("AuthResult"); r["ok"] != false {
-		t.Fatalf("不是 MD5 的安全码不应注册成功：%v", r)
+		t.Fatalf("太短的安全码不应注册成功：%v", r)
 	}
 	register(t, c, "withsecret")
 }
@@ -44,7 +44,7 @@ func TestResetPassword(t *testing.T) {
 	c := dial(t, url)
 	register(t, c, "forgetful")
 
-	const newPw = "5d41402abc4b2a76b9719d911017c592" // md5("hello")
+	const newPw = "hello-world-pw"
 	r := dial(t, url)
 	r.send(&proto.ResetPassword{Account: "forgetful", Secret: testSecret, Password: newPw})
 	if m := r.expect("AuthResult"); m["ok"] != false || !strings.Contains(m["message"].(string), "已重设") {
@@ -71,7 +71,7 @@ func TestResetPasswordLockout(t *testing.T) {
 	c := dial(t, url)
 	register(t, c, "locked1")
 	g := dial(t, url)
-	const wrong = "00000000000000000000000000000000"
+	const wrong = "wrongsecret"
 	for i := 0; i < server.AuthFailLimit; i++ {
 		g.send(&proto.ResetPassword{Account: "locked1", Secret: wrong, Password: testPw})
 		if m := g.expect("AuthResult"); m["ok"] != false || !strings.Contains(m["message"].(string), "安全码错误") {
@@ -106,13 +106,13 @@ func TestResetPasswordWithoutSecret(t *testing.T) {
 	if _, err := db.CreateAccount(ctx, "new", testPw, testSecret); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ResetPassword(ctx, "new", "ffffffffffffffffffffffffffffffff", testPw); !errors.Is(err, store.ErrBadLogin) {
+	if err := db.ResetPassword(ctx, "new", "wrongsecret", testPw); !errors.Is(err, store.ErrBadLogin) {
 		t.Fatalf("安全码不对应回 ErrBadLogin：%v", err)
 	}
 	if err := db.ResetPassword(ctx, "nobody", testSecret, testPw); !errors.Is(err, store.ErrBadLogin) {
 		t.Fatalf("账号不存在应回 ErrBadLogin：%v", err)
 	}
-	const newPw = "5d41402abc4b2a76b9719d911017c592"
+	const newPw = "hello-world-pw"
 	if err := db.ResetPassword(ctx, "NEW", testSecret, newPw); err != nil { // 账号名不分大小写
 		t.Fatal(err)
 	}
@@ -130,8 +130,8 @@ func TestAccountInfoAndChange(t *testing.T) {
 	if m := c.expect("AccountInfo"); m["account"] != "selfcare" || m["hasSecret"] != true || num(m, "chars") != 0 {
 		t.Fatalf("账号资料不对：%v", m)
 	}
-	const newPw = "5d41402abc4b2a76b9719d911017c592" // md5("hello")
-	c.send(&proto.ChangePassword{Old: "00000000000000000000000000000000", Password: newPw})
+	const newPw = "hello-world-pw"
+	c.send(&proto.ChangePassword{Old: "wrongpassword", Password: newPw})
 	if m := c.expect("AccountResult"); m["ok"] != false {
 		t.Fatalf("旧密码不对不应改成功：%v", m)
 	}
@@ -139,7 +139,7 @@ func TestAccountInfoAndChange(t *testing.T) {
 	if m := c.expect("AccountResult"); m["ok"] != true {
 		t.Fatalf("应改成功：%v", m)
 	}
-	const newSecret = "81dc9bdb52d04dc20036dbd8313ed055" // md5("1234")
+	const newSecret = "12345678"
 	c.send(&proto.ChangeSecret{Password: newPw, Secret: newSecret})
 	if m := c.expect("AccountResult"); m["ok"] != true {
 		t.Fatalf("应改安全码成功：%v", m)
@@ -157,7 +157,7 @@ func TestAccountInfoAndChange(t *testing.T) {
 	}
 	// 连错 AuthFailLimit 次就锁住
 	for i := 0; i < server.AuthFailLimit; i++ {
-		c.send(&proto.ChangePassword{Old: "00000000000000000000000000000000", Password: newPw})
+		c.send(&proto.ChangePassword{Old: "wrongpassword", Password: newPw})
 		c.expect("AccountResult")
 	}
 	c.send(&proto.ChangePassword{Old: newPw, Password: newPw})
@@ -215,7 +215,7 @@ func TestTokenLogin(t *testing.T) {
 		t.Fatalf("不记住也要有断线重连用的令牌：%v", m)
 	}
 	h.expect("ServerList")
-	const newPw = "5d41402abc4b2a76b9719d911017c592"
+	const newPw = "hello-world-pw"
 	h.send(&proto.ChangePassword{Old: testPw, Password: newPw})
 	h.expect("AccountResult")
 	k := dial(t, url)
