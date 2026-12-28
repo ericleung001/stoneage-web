@@ -139,11 +139,12 @@ type RulesConfig struct {
 	PetDeathLoss  float64 `yaml:"petDeathLoss"`   // 宠物倒下扣掉几级的成长（0..10；0 不扣，照原版）
 	EnemyGuard    float64 `yaml:"enemyGuardRate"` // 敌人选防御的机会倍率（0..1；1 原版，0 不防御）
 	// 离线挂机（world/offline.go）：开启开关、累积上限（小时）、效率倍率（0..1）、最短累积分钟数、一次最多几件道具
-	OfflineEnabled    bool    `yaml:"offlineEnabled"`
-	OfflineCapHours   int     `yaml:"offlineCapHours"`
-	OfflineRate       float64 `yaml:"offlineRate"`
-	OfflineMinMinutes int     `yaml:"offlineMinMinutes"`
-	OfflineMaxItems   int     `yaml:"offlineMaxItems"`
+	OfflineEnabled    bool          `yaml:"offlineEnabled"`
+	OfflineCapHours   int           `yaml:"offlineCapHours"`
+	OfflineRate       float64       `yaml:"offlineRate"`
+	OfflineMinMinutes int           `yaml:"offlineMinMinutes"`
+	OfflineMaxItems   int           `yaml:"offlineMaxItems"`
+	Rewards           RewardsConfig `yaml:"rewards"` // 每日登入獎勵（config_rewards.go）
 }
 
 func rulesConfig(r world.Rules) RulesConfig {
@@ -151,7 +152,7 @@ func rulesConfig(r world.Rules) RulesConfig {
 		TurnTime: int(r.TurnTime / time.Second), LevelUpPoints: r.LevelUpPoints, GroundItem: int(r.GroundItem / time.Second),
 		GroundPet: int(r.GroundPet / time.Second), GroundGold: int(r.GroundGold / time.Second), FamilyFee: r.FamilyFee,
 		NoEscape: r.NoEscapeFloors, WorldTrans: r.WorldTrans, WorldLevel: r.WorldLevel, WorldFame: r.WorldFame, AllServTrans: r.AllServTrans, AllServLevel: r.AllServLevel, AllServFame: r.AllServFame, BusStep: int(r.BusStep / time.Millisecond), VendorTax: r.VendorTax, WalkSpeed: r.WalkSpeed, BattleSpeed: r.BattleSpeed, PetDeathLoss: r.PetDeathLoss, EnemyGuard: r.EnemyGuardRate,
-		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems}
+		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems, Rewards: rewardsConfig(r.Rewards)}
 }
 
 // world 检查数值的范围，换成 world.Rules。
@@ -189,11 +190,15 @@ func (c RulesConfig) world() (world.Rules, error) {
 	case c.WorldTrans < 0 || c.WorldLevel < 0 || c.WorldFame < 0 || c.AllServTrans < 0 || c.AllServLevel < 0 || c.AllServFame < 0:
 		return world.Rules{}, errors.New("rules.worldTrans / worldLevel / worldFame / allServ* 不能是负数")
 	}
+	rewards, err := c.Rewards.world()
+	if err != nil {
+		return world.Rules{}, err
+	}
 	return world.Rules{ExpRate: c.ExpRate, ShareExp: c.ShareExp, DropRate: c.DropRate, EncounterRate: c.EncounterRate,
 		TurnTime: sec(c.TurnTime), LevelUpPoints: c.LevelUpPoints, GroundItem: sec(c.GroundItem), GroundPet: sec(c.GroundPet),
 		GroundGold: sec(c.GroundGold), FamilyFee: c.FamilyFee,
 		NoEscapeFloors: c.NoEscape, WorldTrans: c.WorldTrans, WorldLevel: c.WorldLevel, WorldFame: c.WorldFame, AllServTrans: c.AllServTrans, AllServLevel: c.AllServLevel, AllServFame: c.AllServFame, BusStep: time.Duration(c.BusStep) * time.Millisecond, VendorTax: c.VendorTax, WalkSpeed: c.WalkSpeed, BattleSpeed: c.BattleSpeed, PetDeathLoss: c.PetDeathLoss, EnemyGuardRate: c.EnemyGuard,
-		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems}, nil
+		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems, Rewards: rewards}, nil
 
 }
 

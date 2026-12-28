@@ -96,8 +96,8 @@ export class GmWindow {
   leave() { this.closePicker(); this.removeBoxes(); this.showOthers(); }
 
 
-  /** 服务端的回应 */
-  reply(text: string) { this.addLog(text, "reply"); }
+  /** 服务端的回应（禮包碼明文行不存記錄：明文只在聊天欄出現一次，不落 localStorage） */
+  reply(text: string) { if (!text.startsWith("【禮包碼】")) this.addLog(text, "reply"); }
 
   private addLog(text: string, kind: "cmd" | "reply" | "note") {
     // 结果不再列在指令页（在聊天栏与"记录"分页）

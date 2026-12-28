@@ -33,7 +33,7 @@ export function trafficRates() {
 /** ?debug 印消息前先遮掉凭据栏位（密码、安全码、登录令牌），免得贴日志时连账号一起贴出去 */
 export function redactForLog(m: object): object {
   const out: Record<string, unknown> = { ...(m as Record<string, unknown>) };
-  for (const k of ["password", "secret", "token", "old"]) if (k in out) out[k] = "***";
+  for (const k of ["password", "secret", "token", "old", "code"]) if (k in out) out[k] = "***";
   return out;
 }
 

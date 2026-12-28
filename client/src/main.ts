@@ -351,6 +351,7 @@ const app: App = {
     c.on("AccountInfo", (m) => { if (screen instanceof FieldScreen) screen.menus.setAccountInfo(m); });
     c.on("AccountResult", (m) => { chat(m.message, m.ok ? FONT.GREEN : FONT.RED); if (screen instanceof FieldScreen) screen.menus.accountResult(m.ok); });
     c.on("QuestLog", (m) => { questLog = m.quests ?? []; questAvail = m.available ?? []; if (screen instanceof FieldScreen) screen.setQuests(questLog); });
+    c.on("RewardStatus", (m) => { if (screen instanceof FieldScreen) screen.menus.rewards.setStatus(m); });
     c.on("GmList", (m) => { if (screen instanceof FieldScreen) screen.gmList(m.kind, m.entries); });
     c.on("GmDetail", (m) => { if (screen instanceof FieldScreen) screen.gmDetail(m); });
 
@@ -717,6 +718,9 @@ class FieldScreen implements Screen {
     gmList: (kind) => app.net?.send({ t: "GmListReq", kind }),
     gmDetail: (kind, id) => app.net?.send({ t: "GmDetailReq", kind, id }),
     questReq: () => app.net?.send({ t: "QuestReq" }),
+    rewardReq: () => app.net?.send({ t: "RewardReq" }),
+    rewardClaim: () => app.net?.send({ t: "RewardClaim" }),
+    giftRedeem: (code) => app.net?.send({ t: "GiftRedeem", code }),
     place: () => [field?.floor ?? -1, field?.self?.x ?? 0, field?.self?.y ?? 0],
     offlineArmed: () => offlineArmed,
     setOffline: (on) => app.net?.send({ t: "OfflineSet", on }),
