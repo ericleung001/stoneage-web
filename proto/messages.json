@@ -38,7 +38,11 @@
     "GmEntry": [["id", "int"], ["name", "string"], ["info", "string"], ["image", "int"]],
     "QuestEntry": [["id", "int"], ["name", "string"], ["state", "string"], ["hint", "string"]],
     "AddressEntry": [["slot", "int"], ["used", "bool"], ["name", "string"], ["level", "int"], ["dp", "int"], ["online", "int"], ["face", "int"], ["trans", "int"]],
-    "PetResult": [["slot", "int"], ["name", "string"], ["exp", "int"], ["levelUp", "int"], ["level", "int"]]
+    "PetResult": [["slot", "int"], ["name", "string"], ["exp", "int"], ["levelUp", "int"], ["level", "int"]],
+    "PartyListing": [["id", "int"], ["leaderId", "int"], ["leaderName", "string"], ["leaderLevel", "int"],
+      ["purpose", "string"], ["minLevel", "int"], ["maxLevel", "int"], ["members", "int"], ["floorName", "string"],
+      ["expiresIn", "int"], ["mine", "bool"], ["applied", "bool"]],
+    "PartyApplicant": [["charId", "int"], ["name", "string"], ["level", "int"], ["floorName", "string"], ["sameFloor", "bool"]]
   },
   "c2s": {
     "SetFlags": [["flags", "int"]],
@@ -52,6 +56,7 @@
     "Trade": [["cmd", "string"], ["slot", "int"], ["amount", "int"]],
     "Party": [["request", "int"]],
     "PartyKick": [["slot", "int"]],
+    "PartyFinder": [["cmd", "string"], ["id", "int"], ["purpose", "string"], ["minLevel", "int"], ["maxLevel", "int"], ["target", "int"], ["accept", "bool"]],
     "Vendor": [["cmd", "string"], ["title", "string"], ["kinds", "int[]"], ["slots", "int[]"], ["prices", "int[]"]],
     "BattleHelp": [["on", "bool"]],
     "JoinBattle": [],
@@ -132,6 +137,7 @@
     "TradeClose": [],
     "PartyResult": [["request", "int"], ["ok", "bool"]],
     "PartyMember": [["slot", "int"], ["used", "bool"], ["id", "int"], ["level", "int"], ["maxHp", "int"], ["hp", "int"], ["mp", "int"], ["name", "string"]],
+    "PartyFinderBoard": [["listings", "PartyListing[]"], ["applicants", "PartyApplicant[]"]],
     "ObjMark": [["id", "int"], ["leader", "bool"], ["battle", "int"], ["help", "bool"], ["trade", "bool"], ["vendor", "string"]],
     "VendorSetup": [["entries", "VendorEntry[]"]],
     "VendorList": [["seller", "string"], ["title", "string"], ["entries", "VendorEntry[]"]],

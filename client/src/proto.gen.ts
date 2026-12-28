@@ -18,6 +18,8 @@ export interface GmEntry { id: number; name: string; info: string; image: number
 export interface QuestEntry { id: number; name: string; state: string; hint: string; }
 export interface AddressEntry { slot: number; used: boolean; name: string; level: number; dp: number; online: number; face: number; trans: number; }
 export interface PetResult { slot: number; name: string; exp: number; levelUp: number; level: number; }
+export interface PartyListing { id: number; leaderId: number; leaderName: string; leaderLevel: number; purpose: string; minLevel: number; maxLevel: number; members: number; floorName: string; expiresIn: number; mine: boolean; applied: boolean; }
+export interface PartyApplicant { charId: number; name: string; level: number; floorName: string; sameFloor: boolean; }
 
 export interface C2SSetFlags { t: "SetFlags"; flags: number; }
 export interface C2SCardExchange { t: "CardExchange"; }
@@ -30,6 +32,7 @@ export interface C2SMind { t: "Mind"; icon: number; }
 export interface C2STrade { t: "Trade"; cmd: string; slot: number; amount: number; }
 export interface C2SParty { t: "Party"; request: number; }
 export interface C2SPartyKick { t: "PartyKick"; slot: number; }
+export interface C2SPartyFinder { t: "PartyFinder"; cmd: string; id: number; purpose: string; minLevel: number; maxLevel: number; target: number; accept: boolean; }
 export interface C2SVendor { t: "Vendor"; cmd: string; title: string; kinds: number[]; slots: number[]; prices: number[]; }
 export interface C2SBattleHelp { t: "BattleHelp"; on: boolean; }
 export interface C2SJoinBattle { t: "JoinBattle"; }
@@ -80,7 +83,7 @@ export interface C2SGiftRedeem { t: "GiftRedeem"; code: string; }
 export interface C2SGmDetailReq { t: "GmDetailReq"; kind: string; id: number; }
 export interface C2SLogout { t: "Logout"; }
 export interface C2SOfflineSet { t: "OfflineSet"; on: boolean; }
-export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SLogout | C2SOfflineSet;
+export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SPartyFinder | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SLogout | C2SOfflineSet;
 export type C2SType = C2S["t"];
 
 export interface S2CFlags { t: "Flags"; flags: number; }
@@ -106,6 +109,7 @@ export interface S2CTradeState { t: "TradeState"; state: string; }
 export interface S2CTradeClose { t: "TradeClose"; }
 export interface S2CPartyResult { t: "PartyResult"; request: number; ok: boolean; }
 export interface S2CPartyMember { t: "PartyMember"; slot: number; used: boolean; id: number; level: number; maxHp: number; hp: number; mp: number; name: string; }
+export interface S2CPartyFinderBoard { t: "PartyFinderBoard"; listings: PartyListing[]; applicants: PartyApplicant[]; }
 export interface S2CObjMark { t: "ObjMark"; id: number; leader: boolean; battle: number; help: boolean; trade: boolean; vendor: string; }
 export interface S2CVendorSetup { t: "VendorSetup"; entries: VendorEntry[]; }
 export interface S2CVendorList { t: "VendorList"; seller: string; title: string; entries: VendorEntry[]; }
@@ -147,7 +151,7 @@ export interface S2CPets { t: "Pets"; battle: number; ride: number; pets: PetInf
 export interface S2CInventory { t: "Inventory"; gold: number; items: InvItem[]; }
 export interface S2COfflineState { t: "OfflineState"; armed: boolean; enabled: boolean; capHours: number; ratePct: number; minMinutes: number; msg: string; }
 export interface S2COfflineSummary { t: "OfflineSummary"; minutes: number; capped: boolean; floorName: string; exp: number; levelUp: number; gold: number; items: string[]; lostItems: number; petExp: number; petLevelUp: number; }
-export type S2C = S2CFlags | S2CGmMenu | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CDuelResult | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary;
+export type S2C = S2CFlags | S2CGmMenu | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CDuelResult | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CPartyFinderBoard | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary;
 export type S2CType = S2C["t"];
 
 // 栏位的预设值表（fillDefaults 用）：i 数字、s 字串、b 布林、a 阵列、T:型别、A:型别阵列
@@ -170,6 +174,8 @@ const SCHEMA: Record<string, [string, string][]> = {
   QuestEntry: [["id","i"],["name","s"],["state","s"],["hint","s"]],
   AddressEntry: [["slot","i"],["used","b"],["name","s"],["level","i"],["dp","i"],["online","i"],["face","i"],["trans","i"]],
   PetResult: [["slot","i"],["name","s"],["exp","i"],["levelUp","i"],["level","i"]],
+  PartyListing: [["id","i"],["leaderId","i"],["leaderName","s"],["leaderLevel","i"],["purpose","s"],["minLevel","i"],["maxLevel","i"],["members","i"],["floorName","s"],["expiresIn","i"],["mine","b"],["applied","b"]],
+  PartyApplicant: [["charId","i"],["name","s"],["level","i"],["floorName","s"],["sameFloor","b"]],
   Flags: [["flags","i"]],
   GmMenu: [["items","A:GmItem"]],
   GmList: [["kind","s"],["entries","A:GmEntry"]],
@@ -193,6 +199,7 @@ const SCHEMA: Record<string, [string, string][]> = {
   TradeClose: [],
   PartyResult: [["request","i"],["ok","b"]],
   PartyMember: [["slot","i"],["used","b"],["id","i"],["level","i"],["maxHp","i"],["hp","i"],["mp","i"],["name","s"]],
+  PartyFinderBoard: [["listings","A:PartyListing"],["applicants","A:PartyApplicant"]],
   ObjMark: [["id","i"],["leader","b"],["battle","i"],["help","b"],["trade","b"],["vendor","s"]],
   VendorSetup: [["entries","A:VendorEntry"]],
   VendorList: [["seller","s"],["title","s"],["entries","A:VendorEntry"]],

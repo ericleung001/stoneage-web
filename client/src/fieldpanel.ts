@@ -49,6 +49,7 @@ export interface PanelHost {
   broadcast(): boolean;              // 族长广播开着（pc.channel == 5，钮换成 CG_FIELD_CHANNEL_BTN_ON 26238）
   actions(): void;                   // 动作窗口
   quests(): void;                    // 任务查询窗口（quests.ts）
+  partyFinder(): void;               // 组队招募板窗口（partyfinder.ts）
   mailLamp(): boolean;
   chat(text: string, color: string): void;
 }
@@ -123,6 +124,12 @@ export class FieldPanel {
     tip("fp-help", "任务查询。");
     if (btn(CG.ACT, RX + 68, 32, "fp-act")) h.actions();
     tip("fp-act", "人物的各种动作。");
+    // 组队招募板（新功能，原版没有图）：左上「新手指南」钮下面一个大文字钮，手机都撳得到（先画，首次提示横额盖住它）
+    ui.box(6, 94, 104, 126, "rgba(70,90,140,0.55)", true);
+    ui.box(6, 94, 104, 126, "rgba(255,255,255,0.35)", false);
+    rects.push([0, 90, 110, 130]);
+    if (ui.text(16, 103, "组队招募", FONT.YELLOW, "fp-partyfinder")) h.partyFinder();
+    tip("fp-partyfinder", "组队招募：发布招募或申请加入别人的队伍。");
     this.guide.frameEntry(ui); // 左上「新手指南」入口 + 第一次的提示横额（不挡操作）
   }
 
