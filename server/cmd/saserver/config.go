@@ -34,6 +34,9 @@ type Config struct {
 	// AllowInsecure 允许对外监听又没有 TLS 时照样启动（账号密码明文）。只该在前面有做 TLS 的反向代理、
 	// 或只在内网/VPN 里跑时才开；预设关，对外没 TLS 直接拒绝启动，免得忘了配证书就裸奔
 	AllowInsecure bool `yaml:"allowInsecure"`
+	// AllowRegistration 是否开放新账号注册（预设 true）。封测 / 维护时在 config.local.yaml 写 false 关闭：
+	// 已有账号登录、令牌登录、找回密码不受影响；关闭前记得先注册好 GM 账号
+	AllowRegistration bool `yaml:"allowRegistration"`
 	// TrustedProxies 是受信任的反向代理 IP/CIDR：只有对端在里面才看 X-Forwarded-For 取玩家真 IP（限速用）
 	TrustedProxies []string `yaml:"trustedProxies"`
 	MaxConns       int      `yaml:"maxConns"`      // 同时连线数上限（还没登录的也算），0 用预设 2000
@@ -124,7 +127,7 @@ type LineGroup struct {
 func defaultConfig() Config {
 	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client",
 		Groups: []LineGroup{{Name: "石器时代", Lines: []string{"一线", "二线", "三线"}}},
-		Log:    "info", MaxChars: 2, Rules: rulesConfig(world.DefaultRules())}
+		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules())}
 }
 
 // findConfig 先找当前目录的 config.yaml，再找执行档上一层（bin/ 的上一层就是 h5/）。

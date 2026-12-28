@@ -156,7 +156,8 @@ func main() {
 		os.Exit(1)
 	}
 	mux.Handle("/ws", &server.Server{Lines: lines, Store: db, Log: log, Origins: cfg.Origins, MaxChars: cfg.MaxChars, GMs: gms,
-		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, TrustedProxies: trusted})
+		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, TrustedProxies: trusted,
+		DisableRegistration: !cfg.AllowRegistration})
 
 	mux.Handle("/assets/", gzipped(http.StripPrefix("/assets/", http.FileServer(noListing{http.Dir(cfg.Assets)}))))
 	// 客户端页面与脚本要求每次校验（no-cache），改完代码刷新即生效；资源文件不变，交给浏览器缓存
@@ -176,6 +177,9 @@ func main() {
 	scheme := "http"
 	if cfg.TLSCert != "" {
 		scheme = "https"
+	}
+	if !cfg.AllowRegistration {
+		log.Warn("新账号注册已关闭（allowRegistration: false），已有账号可照常登录")
 	}
 	log.Info("服务端已启动", "url", scheme+"://"+cfg.Addr+"/")
 	if cfg.TLSCert != "" {

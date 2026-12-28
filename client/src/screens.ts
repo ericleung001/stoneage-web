@@ -41,6 +41,8 @@ export interface App {
   lineId: number;
   chars: CharSummary[];
   maxChars: number;
+  /** 服务端 Hello 说注册已关闭时为 true（连线后才知道；未连线前 undefined，照常显示注册入口，服务端仍会挡） */
+  registrationClosed?: boolean;
   enterGame(charId: number): void;
   /** 叫服务端作废登录令牌（另开一条连线送 TokenRevoke，不影响现在的画面） */
   revokeTokens(tokens: string[]): void;
@@ -185,8 +187,12 @@ export class LoginScreen implements Screen {
     const rem = `${this.remember ? "■" : "□"} 记住我`;
     if (ui.textButton(cx - measure(rem) / 2, 224, rem, FONT.WHITE, "remember")) this.toggleRemember();
     if (ui.hovered("remember")) ui.bottomLine = this.remember && rememberedToken() ? "取消就忘掉记住的登录（换别的帐号时用）。" : "这台电脑下次打开时自动登录（30 天）；公用电脑不要勾。";
-    if (ui.textButton(cx - measure("注册新账号") / 2, 246, "注册新账号", FONT.YELLOW, "register")) this.openDialog("register");
-    if (ui.hovered("register")) ui.bottomLine = "填写账号、密码与安全码注册新账号。";
+    if (this.app.registrationClosed) {
+      ui.text(cx - measure("注册暂时关闭") / 2, 246, "注册暂时关闭", FONT.GRAY);
+    } else {
+      if (ui.textButton(cx - measure("注册新账号") / 2, 246, "注册新账号", FONT.YELLOW, "register")) this.openDialog("register");
+      if (ui.hovered("register")) ui.bottomLine = "填写账号、密码与安全码注册新账号。";
+    }
     if (ui.textButton(cx - measure("找回密码") / 2, 268, "找回密码", FONT.AQUA, "reset")) this.openDialog("reset");
     if (ui.hovered("reset")) ui.bottomLine = "用注册时填的安全码重设密码。";
   }
