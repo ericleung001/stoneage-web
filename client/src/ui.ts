@@ -3,6 +3,7 @@
 // 坐标为 800×600 逻辑像素。原版 640×480 坐标的界面用 OFFSET_640 平移到画面中央。
 
 import type { Assets } from "./assets.ts";
+import { display } from "./i18n.ts";
 import type { Quad } from "./renderer.ts";
 
 export const OFFSET_640: [number, number] = [80, 60];
@@ -38,8 +39,7 @@ export class Mouse {
   attach(canvas: HTMLCanvasElement) {
     const pos = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect(); // 画布的像素数跟着显示大小变（fitView），滑鼠要换算成 800×600 的逻辑座标
-      this.x = (e.clientX - r.left) * (800 / r.width);
-      this.y = (e.clientY - r.top) * (600 / r.height);
+      [this.x, this.y] = logicalPoint(e.clientX, e.clientY, r);
     };
     canvas.addEventListener("mousemove", pos);
     canvas.addEventListener("mousedown", (e) => {
@@ -96,7 +96,7 @@ export class Ui {
   /** 帧末：算出鼠标下最上层的元素，供下一帧判定悬停与点击 */
   end() {
     this.hot = this.hitAt(this.mouse.x, this.mouse.y);
-    if (this.bottomLine) this.text(8, this.bottomLineY, this.bottomLine, FONT.WHITE);
+    if (this.bottomLine) this.text(8, this.bottomLineY, this.bottomLine, FONT.WHITE); // text() 會按語言轉繁
     this.bottomLineY = 580;
     if (this.debug) for (const h of this.hits) if (h.id !== "modal-block") this.box(h.x1, h.y1, h.x2, h.y2, "#ff00ff", false);
     this.mouse.clicked = false;
@@ -152,7 +152,12 @@ export class Ui {
   }
 
   /** StockFontBuffer：左上角对齐。给了 id 则文字可点击，悬停时照原版（hitFlag 2）加闪烁框 (x-3, y-4)–(x+宽+2, y+字高+4) */
+  /** 畫文字（按目前語言顯示：繁體時簡→繁轉換）。玩家自己打嘅內容用 textRaw，唔轉換。 */
   text(x: number, y: number, text: string, color: string, id?: string, size = FONT_SIZE): boolean {
+    return this.textRaw(x, y, display(text), color, id, size);
+  }
+
+  textRaw(x: number, y: number, text: string, color: string, id?: string, size = FONT_SIZE): boolean {
     if (id) {
       let x1 = x, w = measure(text, size);
       if (text.startsWith(" ") || text.endsWith(" ")) {
@@ -180,6 +185,11 @@ export class Ui {
 
   textButton(x: number, y: number, text: string, color: string, id: string): boolean {
     return this.text(x, y, text, color, id);
+  }
+
+  /** 唔轉換嘅文字按鈕（語言選擇器本身嘅標籤要用原文） */
+  textButtonRaw(x: number, y: number, text: string, color: string, id: string): boolean {
+    return this.textRaw(x, y, text, color, id);
   }
 
   pic(canvas: HTMLCanvasElement, x: number, y: number) { this.pics.push({ canvas, x, y }); }
@@ -211,11 +221,11 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 export function measure(text: string, size = FONT_SIZE): number {
   measureCtx ??= document.createElement("canvas").getContext("2d");
   measureCtx!.font = `${size}px ${FONT_FAMILY}`;
-  return measureCtx!.measureText(text).width;
+  return measureCtx!.measureText(display(text)).width;
 }
 
 // 黑体类（笔画粗细均匀），不用宋体：宋体的横很细，放大后加上阴影在浅色地面上看起来像重影
-export const FONT_FAMILY = `"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif`;
+export const FONT_FAMILY = `"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Source Han Sans TC", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif`;
 
 /**
  * 画布的像素数跟着它在屏幕上的实际像素数走（CSS 大小 × devicePixelRatio，ResizeObserver 的 device-pixel-content-box，
@@ -245,7 +255,7 @@ export function fitView(canvas: HTMLCanvasElement) {
 
 /** 2D 覆盖层：字与方框按实际像素画（800×600 的字被拉大后，字和 1 像素的黑色阴影会糊成重影），逻辑座标仍是 800×600 */
 export function fitOverlay(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
-  const [w, h] = trackDeviceSize(canvas, 3200, 2400);
+  const [w, h] = trackDeviceSize(canvas, 4096, 3072);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   ctx.setTransform(canvas.width / 800, 0, 0, canvas.height / 600, 0, 0);
 }
@@ -340,4 +350,16 @@ export function wrapBytes(text: string, max: number): string[] {
   }
   if (line) out.push(line);
   return out;
+}
+
+/** 螢幕座標 → 800×600 邏輯座標（畫布 CSS 大小任何比例/DPR 都啱；letterbox 黑邊喺畫布之外，唔會入到呢度） */
+export function logicalPoint(clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }): [number, number] {
+  return [(clientX - rect.left) * (800 / rect.width), (clientY - rect.top) * (600 / rect.height)];
+}
+
+/** 視窗入面 4:3 舞台嘅 CSS 大小（index.html .stage 嘅 min() 規則嘅 JS 版，俾測試同將來用）：
+ * 闊螢幕左右留邊、高螢幕上下留邊，永遠唔拉伸變形。 */
+export function stageSize(viewW: number, viewH: number): [number, number] {
+  const w = Math.min(viewW, viewH * 4 / 3);
+  return [w, w * 3 / 4];
 }

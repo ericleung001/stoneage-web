@@ -9,6 +9,7 @@ import { Field, MIND_KEEP, MOVE, dirTo, type Label } from "./field.ts";
 import { Renderer } from "./renderer.ts";
 import { LineScreen, CharSelectScreen, LoginScreen, type App, type Screen, CG } from "./screens.ts";
 import { FONT, FONT_FAMILY, FONT_SIZE, InputBox, Mouse, Ui, drawOverlay, fitOverlay, fitView, measure } from "./ui.ts";
+import { display } from "./i18n.ts";
 import { FONT_PAL, Menus, saveSettings, settings } from "./menus.ts";
 import { ACTION_KEYS } from "./actions.ts";
 import { ETC, FieldPanel } from "./fieldpanel.ts";
@@ -284,7 +285,8 @@ const app: App = {
     c.on("ChatMsg", (m) => {
       if (m.from === "GM" && !m.fromId && screen instanceof FieldScreen) screen.gmReply(m.text); // GM 指令的回应也列在 GM 窗口
       if (!m.from) { const tell = /^(.+?)告诉你：/.exec(m.text); if (tell) lastTell = tell[1]; } // 密语：记住对方，Ctrl+R 回话
-      chat(m.from ? `${m.channel === "world" ? "[世界]" : m.channel === "family" ? "[族]" : ""}${m.from}：${m.text}` : m.text, FONT_PAL[m.color] ?? FONT.WHITE);
+      if (m.from) chat(`${m.channel === "world" ? display("[世界]") : m.channel === "family" ? display("[族]") : ""}${m.from}：${m.text}`, FONT_PAL[m.color] ?? FONT.WHITE, true);
+      else chat(m.text, FONT_PAL[m.color] ?? FONT.WHITE);
     });
 
     // 家族（lssproto_FM_recv 与 F 状态）
@@ -416,7 +418,7 @@ const app: App = {
       if (m.window) { app.message(m.text); return; }
       chat(`${m.name}：${m.text}`, FONT.AQUA);
       const a = field?.actors.get(m.id);
-      if (a) { a.speech = m.text; a.speechUntil = performance.now() + 6000; }
+      if (a) { a.speech = display(m.text); a.speechUntil = performance.now() + 6000; } // NPC 氣泡轉繁；玩家氣泡喺 field.ts，唔轉
     });
     const hello = await c.once("Hello");
     serverTimeAt = { server: hello.serverTime, local: performance.now() };
@@ -519,7 +521,9 @@ const chatLog: { text: string; color: string }[] = [];
 let chatScroll = 0;            // 聊天栏往前翻了几行（新讯息来时回到最新，chat.cpp NowChatLine）
 const chatHistory: string[] = []; // 输入历史（MAX_CHAT_HISTORY 64）
 const chatSaved: string[] = [];   // 对话储存开着时记下的讯息（netproc.cpp SaveChatData：[时:分:秒]内容），关掉时存成文件
-function chat(text: string, color: string = FONT.WHITE) {
+function chat(text: string, color: string = FONT.WHITE, raw = false) {
+  // 系統/NPC 文字按語言轉繁；玩家自己打嘅聊天 raw=true 唔轉換，保留原樣
+  if (!raw) text = display(text);
   for (const line of wrap(text, 96)) chatLog.push({ text: line, color }); // 聊天栏宽约 680 像素，长句折行
   while (chatLog.length > 200) chatLog.shift(); // MAX_CHAT_LINE
   chatScroll = 0;
@@ -750,7 +754,7 @@ class FieldScreen implements Screen {
     if (ui.textButton(x2 - 24, y2 - 30, "▼", FONT.WHITE, "chatwnd-down")) this.chatWndScroll -= rows - 1;
     this.chatWndScroll = Math.max(0, Math.min(max, this.chatWndScroll - wheel * 3));
     const end = chatLog.length - this.chatWndScroll, shown = chatLog.slice(Math.max(0, end - rows), end);
-    shown.forEach((l, i) => ui.text(x1 + 12, y1 + 34 + i * lh, l.text, l.color));
+    shown.forEach((l, i) => ui.textRaw(x1 + 12, y1 + 34 + i * lh, l.text, l.color)); // 同聊天欄：入 log 時已處理
     if (max > 0) { // 卷轴位置
       const top = y1 + 62, bottom = y2 - 38, h = Math.max(12, (bottom - top) * rows / chatLog.length);
       const y = top + (bottom - top - h) * (1 - this.chatWndScroll / max);
@@ -884,7 +888,7 @@ class FieldScreen implements Screen {
     }
     // 聊天栏：左下角最近几行（行数在系统 → 聊天设定里调）
     const end = chatLog.length - chatScroll, lines = settings.chatLines > 0 && !this.chatWnd ? chatLog.slice(Math.max(0, end - settings.chatLines), end) : []; // 完整记录开着时不画（会叠在一起）
-    lines.forEach((l, i) => ui.text(8, 548 - (lines.length - i) * 17, l.text, l.color));
+    lines.forEach((l, i) => ui.textRaw(8, 548 - (lines.length - i) * 17, l.text, l.color)); // 入 log 時已轉換/玩家原文，唔好再轉
     // 完整的聊天记录（额外新功能）：翻页钮上面的钮打开，列出最近 200 行
     if (chatLog.length > 0 && !this.chatWnd && ui.textButton(778, 473, "◆", FONT.YELLOW, "chat-all")) { this.chatWnd = true; this.chatWndScroll = 0; }
     if (ui.hovered("chat-all")) ui.bottomLine = "打开完整的聊天记录（最近 200 行）。";
@@ -994,6 +998,7 @@ function frame(now: number) {
   audio.update(now);
   ui.end();
   fitView(canvas);
+  renderer.smooth = settings.smoothScale;
   renderer.draw(ui.quads, [0, 0, 0]);
   fitOverlay(overlay, ctx2d);
   ctx2d.clearRect(0, 0, 800, 600);
@@ -1025,7 +1030,7 @@ function drawLoading(text: string, p: number) {
   ctx2d.textAlign = "center";
   ctx2d.textBaseline = "top";
   ctx2d.fillStyle = "#fff";
-  ctx2d.fillText(text, 400, 270);
+  ctx2d.fillText(display(text), 400, 270);
   ctx2d.strokeStyle = "#a0a0a4";
   ctx2d.strokeRect(200.5, 300.5, 400, 14);
   ctx2d.fillStyle = "#a0f43a";
@@ -1046,7 +1051,7 @@ function drawLoading(text: string, p: number) {
   } catch (e) {
     ctx2d.fillStyle = "#fff";
     ctx2d.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
-    ctx2d.fillText(`资源加载失败：${(e as Error).message}`, 20, 30);
+    ctx2d.fillText(display(`资源加载失败：${(e as Error).message}`), 20, 30);
     return;
   }
   app.go(new LoginScreen(app, { auto: true })); // 有记住的登录（或这个分页重载前的登录）就自动登录

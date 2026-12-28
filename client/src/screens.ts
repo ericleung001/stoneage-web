@@ -10,6 +10,7 @@ import { Actor } from "./field.ts";
 import type { Connection } from "./net.ts";
 import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
+import { LANGS, getLang, setLang } from "./i18n.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -162,9 +163,27 @@ export class LoginScreen implements Screen {
     if (!this.remember) this.app.revokeTokens(forgetToken());
   }
 
+  /** 語言選擇器（右上角）：繁體中文 / 简体中文，即按即換、存 localStorage。標籤用原文唔轉換。 */
+  private langSelector() {
+    const ui = this.app.ui;
+    const labels = LANGS.map((l) => l.label);
+    const w = labels.reduce((a, t) => a + measure(t), 0) + 34;
+    const x = 800 - w - 10, y = 10;
+    ui.box(x - 8, y - 4, 790, y + 20, "rgba(0,0,0,0.55)", true);
+    let cx = x;
+    LANGS.forEach((l, i) => {
+      const on = getLang() === l.id;
+      if (ui.textButtonRaw(cx, y, l.label, on ? FONT.YELLOW : FONT.GRAY, `lang-${l.id}`)) setLang(l.id);
+      if (ui.hovered(`lang-${l.id}`)) ui.bottomLine = "選擇顯示語言（繁體中文 / 简体中文）。";
+      cx += measure(l.label) + 8;
+      if (i + 1 < LANGS.length) { ui.textRaw(cx, y, "|", FONT.GRAY); cx += 10; }
+    });
+  }
+
   frame() {
     const ui = this.app.ui;
     ui.image(CG.ID_PASS, 400, 300);
+    this.langSelector();
     if (this.status) {
       ui.text(502 - measure(this.status) / 2, 194, this.status, FONT.YELLOW);
       if (ui.textButton(502 - measure("取　消") / 2, 224, "取　消", FONT.AQUA, "auto-cancel")) { this.cancelled = true; this.app.disconnect(); }
