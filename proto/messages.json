@@ -113,6 +113,7 @@
   "s2c": {
     "Flags": [["flags", "int"]],
     "GmMenu": [["items", "GmItem[]"]],
+    "WorldBoss": [["state", "string"], ["name", "string"], ["floor", "int"], ["floorName", "string"], ["x", "int"], ["y", "int"], ["hp", "int"], ["maxHp", "int"], ["endsAt", "int"], ["participants", "int"]],
     "GmList": [["kind", "string"], ["entries", "GmEntry[]"]],
     "QuestLog": [["quests", "QuestEntry[]"], ["available", "QuestEntry[]"]],
     "RewardStatus": [["enabled", "bool"], ["claimed", "bool"], ["streak", "int"], ["day", "int"], ["cycle", "int"], ["today", "string"], ["rewards", "string[]"], ["message", "string"]],

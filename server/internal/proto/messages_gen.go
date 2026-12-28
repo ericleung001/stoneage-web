@@ -722,6 +722,21 @@ type GmMenu struct {
 
 func (*GmMenu) MsgType() string { return "GmMenu" }
 
+type WorldBoss struct {
+	State        string `json:"state,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Floor        int    `json:"floor,omitempty"`
+	FloorName    string `json:"floorName,omitempty"`
+	X            int    `json:"x,omitempty"`
+	Y            int    `json:"y,omitempty"`
+	HP           int    `json:"hp,omitempty"`
+	MaxHp        int    `json:"maxHp,omitempty"`
+	EndsAt       int    `json:"endsAt,omitempty"`
+	Participants int    `json:"participants,omitempty"`
+}
+
+func (*WorldBoss) MsgType() string { return "WorldBoss" }
+
 type GmList struct {
 	Kind    string    `json:"kind,omitempty"`
 	Entries []GmEntry `json:"entries,omitempty"`

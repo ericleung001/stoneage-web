@@ -40,6 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 	rules, _ := cfg.Rules.world() // loadConfig 检查过了
+	bossCfg, _ := cfg.WorldBoss.world()
 	log.Info("设定", "file", cfgPath, "addr", cfg.Addr, "gms", cfg.GMs, "maxChars", cfg.MaxChars, "rules", fmt.Sprintf("%+v", cfg.Rules))
 	start := time.Now()
 	game, err := data.Load(cfg.Data)
@@ -119,6 +120,7 @@ func main() {
 	var lines []*server.Line
 	var wg sync.WaitGroup
 	var families *world.Families // 家族是所有线路共用的（原版放在帐号服务器 AC）
+	var boss *world.WorldBoss    // 世界 Boss 血量 / 參與 / 派獎全服共用一份（worldboss.go）
 	gms := map[string]bool{}
 	for _, a := range cfg.GMs {
 		gms[strings.ToLower(strings.TrimSpace(a))] = true
@@ -130,6 +132,7 @@ func main() {
 			w := world.New(game, db, log.With("line", gname+n), int64(id))
 			w.GMs = gms
 			w.Rules = rules
+			w.Boss = bossCfg
 			w.Name = gname + n
 
 			if families == nil {
@@ -137,6 +140,10 @@ func main() {
 			}
 			w.ShareFamilies(families)
 			w.ShareEvents(events)
+			if boss == nil {
+				boss = w.WorldBossManager()
+			}
+			w.ShareWorldBoss(boss)
 			lines = append(lines, &server.Line{ID: id, Group: gname, Name: n, World: w})
 			wg.Add(1)
 			go func() { w.Run(ctx); wg.Done() }()

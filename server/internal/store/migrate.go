@@ -73,6 +73,23 @@ var versionedMigrations = []versionedMigration{
 		}
 		return nil
 	}},
+	{4, "世界Boss獎勵台賬", func(ctx context.Context, tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS world_boss_rewards (
+				event_key TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES accounts(id),
+				char_id INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '',
+				gold INTEGER NOT NULL DEFAULT 0, exp INTEGER NOT NULL DEFAULT 0,
+				item_id INTEGER NOT NULL DEFAULT 0, kill_bonus INTEGER NOT NULL DEFAULT 0,
+				claimed_at INTEGER NOT NULL,
+				PRIMARY KEY(event_key, account_id))`,
+			`CREATE INDEX IF NOT EXISTS world_boss_rewards_ip ON world_boss_rewards(event_key, ip)`,
+		} {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
 }
 
 // wrapLegacyCredentials 把旧版原值存的 MD5 密码/安全码再包一层 Argon2id（credential.go），
