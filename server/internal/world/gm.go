@@ -92,6 +92,8 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/unbanip", Name: "解封IP", Args: []string{"IP"}, Kinds: []string{""}, Hint: "按 IP 解封"},
 	{Group: "管理", Cmd: "/audit", Name: "审计记录", Args: []string{"笔数"}, Kinds: []string{""}, Defaults: []string{"10"}, Hint: "最近的 GM 操作记录（谁、何时、指令、对象、结果）"},
 	{Group: "管理", Cmd: "/announce", Name: "公告", Args: []string{"内容"}, Kinds: []string{""}, Hint: "发给这条线路上所有的人"},
+	{Group: "管理", Cmd: "/event", Name: "限时活动", Args: []string{"动作", "编号", "分钟"}, Kinds: []string{"opt:list|status|start|stop", "", ""}, Defaults: []string{"status", "", ""},
+		Hint: "list 清单、status 状态（可加编号）、start 手动开启（分钟预设 60）、stop 手动停用；活动本身在 config.yaml 的 events 设定，开关会广播全线路并记审计"},
 	{Group: "管理", Cmd: "/kick", Name: "踢下线", Args: []string{"角色"}, Kinds: []string{"player"}},
 	{Group: "管理", Cmd: "/setpw", Name: "改密码", Args: []string{"角色", "新密码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改密码（8..64 位；给忘了安全码的人用）"},
 	{Group: "管理", Cmd: "/setsecret", Name: "改安全码", Args: []string{"角色", "安全码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改安全码（4..32 位）"},
@@ -388,7 +390,7 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 			if lv <= 0 {
 				lv = en.LvMin
 			}
-			s := battle.EnemySpec{Enemy: en, Temp: w.game.Battle.Temps[en.TempNo], Level: lv, DropRate: w.Rules.DropRate}
+			s := battle.EnemySpec{Enemy: en, Temp: w.game.Battle.Temps[en.TempNo], Level: lv, DropRate: w.effectiveDropRate()}
 			w.startBattleWith(e, []*battle.Fighter{battle.NewEnemy(s, battle.EnemySlot(0), w.game.Battle.Skills, w.rnd)}, nil, nil)
 			return true
 		}
@@ -726,7 +728,11 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		unlock()
 		reply("%s", info)
 
-	case "/event": // /event 编号 [done|now|clear]：设定任务旗标（做完 / 进行中 / 清掉）
+	case "/event": // /event list|start|stop|status 是限时活动（activity.go）；/event 编号 [done|now|clear] 是任务旗标
+		if len(f) > 1 && (f[1] == "list" || f[1] == "status" || f[1] == "start" || f[1] == "stop") {
+			w.gmEventCmd(e, f, reply)
+			return true
+		}
 		n := num(1, 0, math.MaxInt32)
 		if bad {
 			return usage()
