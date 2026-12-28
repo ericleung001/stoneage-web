@@ -1,7 +1,8 @@
 // 手機 / 平板觸控控制：左邊虛擬搖桿（8 方向）+ 右邊動作按鈕，可由玩家在系統設定開關。
 // 搖桿只輸出方向（-1 或 0..7，語義同方向鍵 keyDir），移動節奏仍由 Field.update 的步速決定，
 // 不會比鍵盤快。按鈕只觸發既有動作（確定 / 取消 / 系統 / 聊天 / 自動戰鬥），不新增協議。
-// 文字集中在 TOUCH_STRINGS：繁體為主，簡體備用（i18n 全面接入時改讀語言設定即可）。
+// 文字集中在 TOUCH_STRINGS，語言跟 i18n.ts 嘅登入畫面選擇（sa.lang）走。
+import { getLang } from "./i18n.ts";
 
 export const TOUCH_STRINGS = {
   "zh-Hant": { confirm: "確定", cancel: "取消", system: "系統", chat: "聊天", auto: "自動", on: "觸控按鈕：開", off: "觸控按鈕：關" },
@@ -10,11 +11,7 @@ export const TOUCH_STRINGS = {
 export type TouchLang = keyof typeof TOUCH_STRINGS;
 
 export function touchLang(): TouchLang {
-  try {
-    const v = localStorage.getItem("sa.lang");
-    if (v === "zh-Hans" || v === "zh-CN") return "zh-Hans";
-  } catch { /* 私密瀏覽讀不到就用預設 */ }
-  return "zh-Hant";
+  return getLang();
 }
 
 /**
@@ -152,6 +149,10 @@ export class TouchControls {
   setInField(on: boolean) { this.inField = on; this.apply(); }
   setAuto(on: boolean) { this.autoBtn.classList.toggle("on", on); }
   private apply() {
+    const s = TOUCH_STRINGS[touchLang()];
+    for (const btn of this.root.querySelectorAll<HTMLButtonElement>("button[data-act]")) {
+      btn.textContent = s[btn.dataset.act as keyof TouchHandlers];
+    }
     this.root.hidden = !(this.enabled && this.inField);
     if (this.root.hidden) { this.dir = -1; this.stickPointer = -1; this.knob.style.transform = "translate(-50%, -50%)"; }
   }

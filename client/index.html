@@ -1,15 +1,18 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>石器时代 H5</title>
+<title>石器時代 H5</title>
 <style>
   /* 4:3 的画面按窗口大小等比缩放（放大、缩小都跟着窗口），永远完整显示、不出现卷轴 */
   html, body { height: 100%; }
-  body { margin: 0; background: #000; color: #e8e8ea; font: 14px system-ui, sans-serif; overflow: hidden;
-    display: flex; align-items: center; justify-content: center; touch-action: none; overscroll-behavior: none; }
-  .stage { position: relative; width: min(100vw, calc(100vh * 4 / 3)); width: min(100vw, calc(100dvh * 4 / 3)); }
+  /* 闊/高螢幕 letterbox：4:3 舞台置中，兩邊係深色漸層 backdrop（唔拉伸畫面、唔擴視野） */
+  body { margin: 0; color: #e8e8ea; overflow: hidden; touch-action: none; overscroll-behavior: none;
+    font: 14px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background: radial-gradient(120% 90% at 50% 38%, #2a2118 0%, #171310 52%, #060505 100%);
+    display: flex; align-items: center; justify-content: center; }
+  .stage { position: relative; width: min(100vw, calc(100vh * 4 / 3)); width: min(100vw, calc(100dvh * 4 / 3)); box-shadow: 0 0 64px rgba(0,0,0,.85), 0 0 0 1px rgba(200,160,96,.18); }
   /* 两张画布的像素数由脚本跟着显示大小设定（ui.ts fitView / fitOverlay），一般不会再被浏览器缩放 */
   .stage canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
   #overlay { position: absolute; inset: 0; pointer-events: none; }
@@ -25,6 +28,6 @@
   <canvas id="overlay" width="800" height="600"></canvas>
 </div>
 <div id="hud"></div>
-<script type="module" src="dist/main.js?v=mxrz23dq"></script>
+<script type="module" src="dist/main.js?v=my70sdeb"></script>
 </body>
 </html>

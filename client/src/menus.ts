@@ -60,12 +60,13 @@ export interface Settings {
   names: boolean;      // F11：头顶名字（nameOverTheHeadFlag；原版预设关，这里预设开）
   mapArt: boolean;     // 地图窗口与小地图用地块 / 建筑的图画（实景），关掉是平均色的色块
   touchControls: boolean | null; // 手機/平板虛擬搖桿+按鈕：null = 自動（觸控裝置開、桌面關），玩家手動開關後記住
+  smoothScale: boolean; // 畫面平滑縮放（背景圖插值放大），關掉係銳利像素模式
 }
 
 const DEFAULTS: Settings = {
   chatLines: 6, chatColor: 0, voice: 3, bgmVolume: 15, bgmPitches: {}, seVolume: 15,
   stereo: true, mute: false, smoothCursor: false, hideOthers: false, autoBattle: false, quickBattle: false, minimap: false,
-  showExp: true, names: true, mapArt: true, touchControls: null,
+  showExp: true, names: true, mapArt: true, touchControls: null, smoothScale: true,
 };
 const KEY = "sa.settings";
 
@@ -743,6 +744,9 @@ export class Menus {
     this.ui.text(x, y, "◆  游标设定  ◆", FONT.YELLOW); y += 40;
     if (this.item(x, y, settings.smoothCursor ? "     平  滑     " : "     正  常     ", "mouse-mode")) { settings.smoothCursor = !settings.smoothCursor; this.changed(); }
     if (this.ui.hovered("mouse-mode")) this.ui.bottomLine = settings.smoothCursor ? "普通的滑鼠游标。" : "两色的滑鼠游标，反应较快。";
+    y += 40;
+    if (this.item(x, y, settings.smoothScale ? "     平  滑     " : "     锐  利     ", "scale-mode")) { settings.smoothScale = !settings.smoothScale; this.changed(); }
+    if (this.ui.hovered("scale-mode")) this.ui.bottomLine = settings.smoothScale ? "画面平滑缩放：背景图放大时插值，不起格。" : "画面锐利缩放：像素边缘分明。";
     y += 40;
     // 手機/平板虛擬搖桿+按鈕開關（touch.ts）：未手動設定時觸控裝置預設開；這裡顯示目前生效狀態，點按即切換並記住
     const touchOn = resolveTouchEnabled(settings.touchControls, coarsePointer());
