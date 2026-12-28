@@ -6,7 +6,7 @@
 //   聊天设定（2）、音效设定（3）、背景音乐（4）、滑鼠设定（6）
 // 坐标都是原版 800×600 模式下的值（这些窗口原版用 lpDraw->xSize 居中或固定在左上角，不再平移）。
 
-import type { PartyMember, S2CAccountInfo, S2CNpcWindow, S2CPets, S2CStatus, S2CVendorList, VendorEntry } from "./proto.gen.ts";
+import type { PartyMember, S2CAccountInfo, S2CArenaState, S2CNpcWindow, S2CPets, S2CStatus, S2CVendorList, VendorEntry } from "./proto.gen.ts";
 import { FONT, SYS, measure, type Ui, InputBox } from "./ui.ts";
 import { viewOx } from "./viewport.ts";
 import { ItemWindow } from "./items.ts";
@@ -131,6 +131,9 @@ export interface MenuHost {
   questReq(): void;                             // 任务日志（QuestReq，打开任务窗口时要一次）
   vendor(cmd: string, title: string, kinds: number[], slots: number[], prices: number[]): void; // 摆摊（Vendor）
   partyKick(slot: number): void;                // 状态窗口队伍页的踢人（lssproto_KTEAM_send）
+  arenaJoin(mode: string): void;              // PvP 擂台排隊（ArenaJoin）
+  arenaLeave(): void;                         // 取消排隊（ArenaLeave）
+  arenaRedeem(reward: string, nonce: string): void; // 兌換獎勵（ArenaRedeem）
   accountReq(): void;                           // 系统窗口"个人信息"：要账号资料（AccountInfoReq）
   changePassword(old: string, password: string): void; // 明文，经 WSS 送出
   changeSecret(password: string, secret: string): void;
@@ -141,7 +144,7 @@ export interface MenuHost {
   place(): [number, number, number];            // 楼层、x、y
 }
 
-type SystemPage = "main" | "home" | "logout" | "chat" | "se" | "bgm" | "mouse" | "account";
+type SystemPage = "main" | "home" | "logout" | "chat" | "se" | "bgm" | "mouse" | "account" | "arena";
 
 /** 战斗结果窗口里的一只宠物 */
 export interface ResultPet { name: string; exp: number; lvUp: boolean; }
@@ -537,6 +540,7 @@ export class Menus {
   private go(page: SystemPage) {
     this.page = page;
     if (page === "account") this.openAccount(); else this.removeAccountBoxes();
+    if (page === "arena") this.host.arenaJoin("status");
   }
 
   private systemWindow() {
@@ -549,6 +553,7 @@ export class Menus {
       case "bgm": return this.bgmWnd();
       case "mouse": return this.mouseWnd();
       case "account": return this.accountWnd();
+      case "arena": return this.arenaWnd();
     }
   }
 
@@ -656,8 +661,54 @@ export class Menus {
     y2 += 34;
     // GM 指令：只有服务端发了 GM 选单（config.yaml 的 gms）才有
     if (this.gm.enabled && this.item(x + 140, y2, "    GM 指令    ", "sys-gm", FONT.YELLOW)) { this.systemOpen = false; this.gm.show(); }
+    y2 += 34;
+    if (this.item(x + 140, y2, "    PvP 擂台    ", "sys-arena", FONT.YELLOW)) this.go("arena");
+    if (this.ui.hovered("sys-arena")) this.ui.bottomLine = "每晚定時 1v1 / 5v5 擂台，參與分可兌換獎勵。";
 
     if (this.item(x + 70, y, "    关    闭    ", "sys-close", FONT.AQUA)) this.systemOpen = false;
+  }
+
+
+  // ---------------- PvP 擂台（新功能）----------------
+  // 狀態由服務端 ArenaState 推送；排隊/取消/兌換都送訊息給服務端驗證，本地不算分。
+  private arena: S2CArenaState | null = null;
+  setArenaState(m: S2CArenaState) { this.arena = m; }
+
+  private arenaWnd() {
+    const ui = this.ui, W = 7, H = 9, wx = (800 - W * 64) / 2, wy = (600 - H * 48) / 2;
+    this.frameWnd(wx, wy, W, H, CG.WND_TITLE_SYSTEM);
+    ui.box(wx + 22, wy + 44, wx + W * 64 - 22, wy + H * 48 - 10, "rgba(0,0,0,0.45)", true);
+    const x = wx + 36, a = this.arena;
+    let y = wy + 56;
+    ui.text(x, y, "PvP 擂台", FONT.YELLOW); y += 26;
+    if (!a) {
+      ui.text(x, y, "读取中…（按下面按钮查询）", FONT.GRAY); y += 24;
+    } else {
+      const fmt = (ts: number) => ts ? new Date(ts * 1000).toLocaleString("zh-HK", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) : "-";
+      ui.text(x, y, a.open ? `开放中：今晚 ${a.mode}，排队 ${a.queueSize} 人${a.endsAt ? `，至 ${fmt(a.endsAt)}` : ""}` : `未开放，下一场 ${fmt(a.nextStart)}（香港时间）`, FONT.WHITE); y += 22;
+      ui.text(x, y, `参与分 ${a.points}　今日已得 ${a.dailyEarned}/${a.dailyCap || "不限"}`, FONT.AQUA); y += 22;
+      if (a.message) { ui.text(x, y, a.message, FONT.GREEN); y += 22; }
+    }
+    y += 6;
+    if (a?.queued) {
+      if (this.item(x, y, "【 取消排队 】", "arena-leave", FONT.RED)) this.host.arenaLeave();
+    } else if (this.item(x, y, "【 加入排队 】", "arena-join", FONT.GREEN)) {
+      this.host.arenaJoin(a?.mode ?? "");
+    }
+    if (this.item(x + 180, y, "【 刷新状态 】", "arena-refresh", FONT.AQUA)) this.host.arenaJoin("status");
+    y += 34;
+    ui.text(x, y, "兑换奖励（参与分）", FONT.YELLOW); y += 24;
+    for (const r of a?.rewards ?? []) {
+      const label = `${r.name}　${r.cost} 分`;
+      if (this.item(x, y, `【 兑换 】 ${label}`, `arena-redeem-${r.id}`, (a?.points ?? 0) >= r.cost ? FONT.WHITE : FONT.GRAY)) {
+        this.host.arenaRedeem(r.id, `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+      }
+      y += 24;
+    }
+    y += 8;
+    ui.text(x, y, "胜负都有参与分；同日重复对手打折，每日有上限。", FONT.GRAY); y += 20;
+    ui.text(x, y, "逃跑/断线当弃权；同 IP 不能互相对战。", FONT.GRAY);
+    if (this.item(wx + W * 32 - 28, wy + H * 48 - 36, "返　回", "arena-back", FONT.AQUA)) this.go("main");
   }
 
   // systemWndNo 1 / 7：3×3 确认窗，确定 / 不要

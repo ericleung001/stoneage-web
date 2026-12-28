@@ -38,7 +38,8 @@
     "GmEntry": [["id", "int"], ["name", "string"], ["info", "string"], ["image", "int"]],
     "QuestEntry": [["id", "int"], ["name", "string"], ["state", "string"], ["hint", "string"]],
     "AddressEntry": [["slot", "int"], ["used", "bool"], ["name", "string"], ["level", "int"], ["dp", "int"], ["online", "int"], ["face", "int"], ["trans", "int"]],
-    "PetResult": [["slot", "int"], ["name", "string"], ["exp", "int"], ["levelUp", "int"], ["level", "int"]]
+    "PetResult": [["slot", "int"], ["name", "string"], ["exp", "int"], ["levelUp", "int"], ["level", "int"]],
+    "ArenaReward": [["id", "string"], ["name", "string"], ["cost", "int"], ["gold", "int"], ["item", "int"], ["count", "int"]]
   },
   "c2s": {
     "SetFlags": [["flags", "int"]],
@@ -56,6 +57,9 @@
     "BattleHelp": [["on", "bool"]],
     "JoinBattle": [],
     "Duel": [],
+    "ArenaJoin": [["mode", "string"]],
+    "ArenaLeave": [],
+    "ArenaRedeem": [["reward", "string"], ["nonce", "string"]],
     "Register": [["account", "string"], ["password", "string"], ["secret", "string"]],
     "ResetPassword": [["account", "string"], ["secret", "string"], ["password", "string"]],
     "AccountInfoReq": [],
@@ -111,6 +115,7 @@
 
 
     "DuelResult": [["delta", "int"], ["dp", "int"]],
+    "ArenaState": [["open", "bool"], ["mode", "string"], ["queued", "bool"], ["queueSize", "int"], ["points", "int"], ["dailyEarned", "int"], ["dailyCap", "int"], ["nextStart", "int"], ["endsAt", "int"], ["message", "string"], ["rewards", "ArenaReward[]"]],
     "FamilyMsg": [["text", "string"]],
     "FamilyStatus": [["index", "int"], ["name", "string"], ["duty", "int"], ["channel", "int"], ["sprite", "int"]],
     "ObjFamily": [["id", "int"], ["family", "string"]],

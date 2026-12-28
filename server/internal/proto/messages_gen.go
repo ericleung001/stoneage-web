@@ -262,6 +262,15 @@ type PetResult struct {
 	Level   int    `json:"level,omitempty"`
 }
 
+type ArenaReward struct {
+	ID    string `json:"id,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Cost  int    `json:"cost,omitempty"`
+	Gold  int    `json:"gold,omitempty"`
+	Item  int    `json:"item,omitempty"`
+	Count int    `json:"count,omitempty"`
+}
+
 type SetFlags struct {
 	Flags int `json:"flags,omitempty"`
 }
@@ -360,6 +369,24 @@ type Duel struct {
 }
 
 func (*Duel) MsgType() string { return "Duel" }
+
+type ArenaJoin struct {
+	Mode string `json:"mode,omitempty"`
+}
+
+func (*ArenaJoin) MsgType() string { return "ArenaJoin" }
+
+type ArenaLeave struct {
+}
+
+func (*ArenaLeave) MsgType() string { return "ArenaLeave" }
+
+type ArenaRedeem struct {
+	Reward string `json:"reward,omitempty"`
+	Nonce  string `json:"nonce,omitempty"`
+}
+
+func (*ArenaRedeem) MsgType() string { return "ArenaRedeem" }
 
 type Register struct {
 	Account  string `json:"account,omitempty"`
@@ -694,6 +721,22 @@ type DuelResult struct {
 }
 
 func (*DuelResult) MsgType() string { return "DuelResult" }
+
+type ArenaState struct {
+	Open        bool          `json:"open,omitempty"`
+	Mode        string        `json:"mode,omitempty"`
+	Queued      bool          `json:"queued,omitempty"`
+	QueueSize   int           `json:"queueSize,omitempty"`
+	Points      int           `json:"points,omitempty"`
+	DailyEarned int           `json:"dailyEarned,omitempty"`
+	DailyCap    int           `json:"dailyCap,omitempty"`
+	NextStart   int           `json:"nextStart,omitempty"`
+	EndsAt      int           `json:"endsAt,omitempty"`
+	Message     string        `json:"message,omitempty"`
+	Rewards     []ArenaReward `json:"rewards,omitempty"`
+}
+
+func (*ArenaState) MsgType() string { return "ArenaState" }
 
 type FamilyMsg struct {
 	Text string `json:"text,omitempty"`
@@ -1211,6 +1254,12 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &JoinBattle{}
 	case "Duel":
 		m = &Duel{}
+	case "ArenaJoin":
+		m = &ArenaJoin{}
+	case "ArenaLeave":
+		m = &ArenaLeave{}
+	case "ArenaRedeem":
+		m = &ArenaRedeem{}
 	case "Register":
 		m = &Register{}
 	case "ResetPassword":

@@ -333,6 +333,7 @@ const app: App = {
     // 没有发言者的是系统文字（原版 CHAR_talkToCli(..., -1, ...)，如"交出某某。"），只显示内容
     // GM 指令选单：只有 GM 上线时服务端才发（config.yaml 的 gms）
     c.on("GmMenu", (m) => { gmItems = m.items; if (screen instanceof FieldScreen) screen.setGmMenu(m.items); });
+    c.on("ArenaState", (m) => { if (screen instanceof FieldScreen) screen.menus.setArenaState(m); });
     c.on("AccountInfo", (m) => { if (screen instanceof FieldScreen) screen.menus.setAccountInfo(m); });
     c.on("AccountResult", (m) => { chat(m.message, m.ok ? FONT.GREEN : FONT.RED); if (screen instanceof FieldScreen) screen.menus.accountResult(m.ok); });
     c.on("QuestLog", (m) => { questLog = m.quests ?? []; questAvail = m.available ?? []; if (screen instanceof FieldScreen) screen.setQuests(questLog); });
@@ -645,6 +646,9 @@ class FieldScreen implements Screen {
     trade: (cmd, slot, amount) => app.net?.send({ t: "Trade", cmd, slot, amount }),
     vendor: (cmd, title, kinds, slots, prices) => app.net?.send({ t: "Vendor", cmd, title, kinds, slots, prices }),
     partyKick: (slot) => app.net?.send({ t: "PartyKick", slot }),
+    arenaJoin: (mode) => app.net?.send({ t: "ArenaJoin", mode }),
+    arenaLeave: () => app.net?.send({ t: "ArenaLeave" }),
+    arenaRedeem: (reward, nonce) => app.net?.send({ t: "ArenaRedeem", reward, nonce }),
     accountReq: () => app.net?.send({ t: "AccountInfoReq" }),
     changePassword: (old, password) => app.net?.send({ t: "ChangePassword", old, password }),
     changeSecret: (password, secret) => app.net?.send({ t: "ChangeSecret", password, secret }),

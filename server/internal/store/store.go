@@ -121,6 +121,10 @@ type Store interface {
 	// 强者表（原版在 AC 的 db_duel）：按 DP 由高到低，同分同名次
 	DuelRanking(ctx context.Context, start, n int) ([]DuelRow, error)
 	DuelRank(ctx context.Context, charID int64) (int, error) // 名次（0 起）
+	// PvP 擂台參與分（arena.go）：餘額/今日已得、每場派分（打折+每日上限+台賬防重）、兌換扣分（nonce 防重）
+	ArenaBalance(ctx context.Context, charID int64, day string) (balance, daily int, err error)
+	ArenaAward(ctx context.Context, r ArenaAwardRequest) (ArenaAwardResult, error)
+	ArenaRedeem(ctx context.Context, charID int64, rewardID string, cost int, nonce string) (int, error)
 	// 家族（原版在 AC 的 data/family）：每个家族一笔 JSON，世界开机时全部读进来
 	LoadFamilies(ctx context.Context) (map[int]string, error)
 	SaveFamily(ctx context.Context, id int, data string) error
