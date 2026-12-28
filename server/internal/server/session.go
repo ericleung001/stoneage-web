@@ -657,6 +657,12 @@ func (s *session) handleWorld(m proto.Message) {
 		w.GmListReq(id, m.Kind)
 	case *proto.QuestReq:
 		w.QuestReq(id)
+	case *proto.RewardReq:
+		w.RewardReq(id)
+	case *proto.RewardClaim:
+		w.RewardClaim(id)
+	case *proto.GiftRedeem:
+		w.GiftRedeem(id, m.Code)
 	case *proto.GmCommand:
 		w.GmCommand(id, m.Text)
 	case *proto.ReturnHome:

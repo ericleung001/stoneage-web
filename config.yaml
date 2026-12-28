@@ -49,3 +49,14 @@ rules:
   allServLevel: 140
   allServFame: 1
   worldFame: 1            # 世界频道每句扣的声望，内部值，100 = 显示的 1 点（THEWORLDSNED）
+  rewards:                # 每日登入獎勵（系統窗口「獎勵/禮包」領取；禮包碼由 GM /gift create 生成，不受 enabled 影響）
+    enabled: true         # 關掉就不能領每日獎勵（已領的歷史保留）
+    timezone: Asia/Hong_Kong  # 每日重置時區（香港日期）
+    daily:                # 獎勵表：連續登入第 n 日領第 (n-1)%7+1 項，斷一日由第一日重新計
+      - {gold: 1000}
+      - {gold: 1500}
+      - {gold: 2000}
+      - {gold: 2500}
+      - {gold: 3000}
+      - {gold: 4000}
+      - {gold: 5000}      # 要派道具可寫 {gold: 5000, items: [{id: 道具編號, count: 個數}]}

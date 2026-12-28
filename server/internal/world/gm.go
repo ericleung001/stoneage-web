@@ -95,6 +95,8 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/kick", Name: "踢下线", Args: []string{"角色"}, Kinds: []string{"player"}},
 	{Group: "管理", Cmd: "/setpw", Name: "改密码", Args: []string{"角色", "新密码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改密码（8..64 位；给忘了安全码的人用）"},
 	{Group: "管理", Cmd: "/setsecret", Name: "改安全码", Args: []string{"角色", "安全码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改安全码（4..32 位）"},
+	{Group: "管理", Cmd: "/gift", Name: "禮包碼", Args: []string{"子指令", "批次", "數量", "天數", "石幣", "道具", "每碼次數"}, Kinds: []string{"opt:create|list|disable", "", "", "", "", "", ""}, Defaults: []string{"create", "launch", "10", "30", "5000", "-", "1"}, Hint: "create 批次 數量 天數 石幣 [道具編號x個數,...] [每碼可用次數，0=不限]；list [筆數]；disable 批次。明文只顯示一次，資料庫只存雜湊"},
+	{Group: "管理", Cmd: "/daily", Name: "每日獎勵", Args: []string{"子指令", "帳號"}, Kinds: []string{"opt:info|reset", ""}, Defaults: []string{"info", ""}, Hint: "info 查帳號領取狀態；reset 刪今日領取記錄讓他可再領（補償用）"},
 }
 
 // GmCommand 是 GM 指令选单送来的指令。不是 GM 的角色送来的一律不执行（客户端本来就没有选单，只记一笔）。
@@ -1145,6 +1147,10 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 				r.GMChar, r.GMAccount, r.Command, r.Result))
 		}
 		w.gmReplyTx = fmt.Sprintf("列出 %d 笔审计", len(rows))
+	case "/gift": // 禮包碼批量生成 / 列批次 / 停用（rewards.go；明文只回一次、不進審計）
+		w.gmGift(e, f, reply)
+	case "/daily": // 每日登入獎勵查詢 / 重置今日領取（rewards.go）
+		w.gmDaily(e, f, reply)
 
 	default:
 		return false

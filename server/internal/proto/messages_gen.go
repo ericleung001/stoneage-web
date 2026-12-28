@@ -641,6 +641,22 @@ type QuestReq struct {
 
 func (*QuestReq) MsgType() string { return "QuestReq" }
 
+type RewardReq struct {
+}
+
+func (*RewardReq) MsgType() string { return "RewardReq" }
+
+type RewardClaim struct {
+}
+
+func (*RewardClaim) MsgType() string { return "RewardClaim" }
+
+type GiftRedeem struct {
+	Code string `json:"code,omitempty"`
+}
+
+func (*GiftRedeem) MsgType() string { return "GiftRedeem" }
+
 type GmDetailReq struct {
 	Kind string `json:"kind,omitempty"`
 	ID   int    `json:"id,omitempty"`
@@ -678,6 +694,19 @@ type QuestLog struct {
 }
 
 func (*QuestLog) MsgType() string { return "QuestLog" }
+
+type RewardStatus struct {
+	Enabled bool     `json:"enabled,omitempty"`
+	Claimed bool     `json:"claimed,omitempty"`
+	Streak  int      `json:"streak,omitempty"`
+	Day     int      `json:"day,omitempty"`
+	Cycle   int      `json:"cycle,omitempty"`
+	Today   string   `json:"today,omitempty"`
+	Rewards []string `json:"rewards,omitempty"`
+	Message string   `json:"message,omitempty"`
+}
+
+func (*RewardStatus) MsgType() string { return "RewardStatus" }
 
 type GmDetail struct {
 	Kind  string   `json:"kind,omitempty"`
@@ -1291,6 +1320,12 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &GmListReq{}
 	case "QuestReq":
 		m = &QuestReq{}
+	case "RewardReq":
+		m = &RewardReq{}
+	case "RewardClaim":
+		m = &RewardClaim{}
+	case "GiftRedeem":
+		m = &GiftRedeem{}
 	case "GmDetailReq":
 		m = &GmDetailReq{}
 	case "Logout":
