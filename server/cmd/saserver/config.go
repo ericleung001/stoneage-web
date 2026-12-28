@@ -43,12 +43,74 @@ type Config struct {
 	MaxConnsPerIP  int      `yaml:"maxConnsPerIP"` // 每个 IP 的同时连线数上限，0 用预设 50
 	// 数据库自动备份（VACUUM INTO 快照）：BackupDir 空 = db 档旁边的 backups/ 目录；
 	// BackupIntervalHours 0 用预设 24，负数停用；BackupKeep 0 用预设 7 份
-	BackupDir           string      `yaml:"backupDir"`
-	BackupIntervalHours int         `yaml:"backupIntervalHours"`
-	BackupKeep          int         `yaml:"backupKeep"`
-	Log                 string      `yaml:"log"`      // 日志等级：debug / info / warn / error
-	MaxChars            int         `yaml:"maxChars"` // 每个账号的角色位（原版 2）
-	Rules               RulesConfig `yaml:"rules"`    // 游戏规则（world.Rules）
+	BackupDir           string       `yaml:"backupDir"`
+	BackupIntervalHours int          `yaml:"backupIntervalHours"`
+	BackupKeep          int          `yaml:"backupKeep"`
+	Log                 string       `yaml:"log"`      // 日志等级：debug / info / warn / error
+	MaxChars            int          `yaml:"maxChars"` // 每个账号的角色位（原版 2）
+	Rules               RulesConfig  `yaml:"rules"`    // 游戏规则（world.Rules）
+	Events              EventsConfig `yaml:"events"`   // 限时活动（world.EventDef，activity.go）
+}
+
+// EventsConfig 是 config.yaml 的 events：排程时段内经验 / 掉落倍率叠在 rules 的
+// 基础倍率（expRate / dropRate）之上相乘，开始 / 结束广播所有线路。
+// list 空 = 没有活动；基础倍率不受影响（repo 预设维持原版 1 倍）。
+type EventsConfig struct {
+	Timezone string        `yaml:"timezone"` // 排程用的时区（IANA 名），空用预设 Asia/Hong_Kong
+	List     []EventConfig `yaml:"list"`     // 活动清单
+}
+
+// EventConfig 是 events.list 的一项。days 空 = 每天；end <= start 表示跨夜到次日
+// （例如 start 23:00、end 01:00）；expMult / dropMult 没写或 0 = 1 倍（不加倍）。
+type EventConfig struct {
+	ID            string   `yaml:"id"`            // 唯一编号（小写英数、-、_），GM /event 用它指名
+	Name          string   `yaml:"name"`          // 显示名（公告与状态列表用）
+	Days          []string `yaml:"days"`          // mon/tue/wed/thu/fri/sat/sun，空 = 每天；跨夜以开始那天为准
+	Start         string   `yaml:"start"`         // 开始时间 HH:MM（events.timezone 的当地时间）
+	End           string   `yaml:"end"`           // 结束时间 HH:MM（可写 24:00）
+	ExpMult       float64  `yaml:"expMult"`       // 经验活动倍率，叠在 rules.expRate 之上
+	DropMult      float64  `yaml:"dropMult"`      // 掉落活动倍率，叠在 rules.dropRate 之上
+	AnnounceStart string   `yaml:"announceStart"` // 自定义开始公告（空用预设文案）
+	AnnounceEnd   string   `yaml:"announceEnd"`   // 自定义结束公告（空用预设文案）
+}
+
+// world 解析时区与活动定义；写错回传错误，loadConfig 拒绝启动（跟 rules 一样 fail-fast，
+// 免得活动时段默默不对）。
+func (c EventsConfig) world() ([]world.EventDef, *time.Location, error) {
+	tz := strings.TrimSpace(c.Timezone)
+	if tz == "" {
+		tz = "Asia/Hong_Kong"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, nil, fmt.Errorf("events.timezone %q 不是认得的时区（IANA 名，例如 Asia/Hong_Kong）", tz)
+	}
+	defs := make([]world.EventDef, 0, len(c.List))
+	for _, e := range c.List {
+		start, err := world.ParseClock(e.Start, false)
+		if err != nil {
+			return nil, nil, fmt.Errorf("events %s 的 start：%w", e.ID, err)
+		}
+		end, err := world.ParseClock(e.End, true)
+		if err != nil {
+			return nil, nil, fmt.Errorf("events %s 的 end：%w", e.ID, err)
+		}
+		d := world.EventDef{ID: e.ID, Name: e.Name, StartMin: start, EndMin: end,
+			ExpMult: e.ExpMult, DropMult: e.DropMult,
+			AnnounceStart: e.AnnounceStart, AnnounceEnd: e.AnnounceEnd}
+		for _, s := range e.Days {
+			wd, err := world.ParseWeekday(s)
+			if err != nil {
+				return nil, nil, fmt.Errorf("events %s：%w", e.ID, err)
+			}
+			d.Days = append(d.Days, wd)
+		}
+		defs = append(defs, d)
+	}
+	if err := world.ValidateEventDefs(defs); err != nil {
+		return nil, nil, err
+	}
+	return defs, loc, nil
 }
 
 // RulesConfig 是 config.yaml 的 rules，对应 world.Rules（时间都以秒为单位）。没写的项目用原版的值。
@@ -127,7 +189,8 @@ type LineGroup struct {
 func defaultConfig() Config {
 	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client",
 		Groups: []LineGroup{{Name: "石器时代", Lines: []string{"一线", "二线", "三线"}}},
-		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules())}
+		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules()),
+		Events: EventsConfig{Timezone: "Asia/Hong_Kong"}}
 }
 
 // findConfig 先找当前目录的 config.yaml，再找执行档上一层（bin/ 的上一层就是 h5/）。
@@ -180,6 +243,25 @@ func checkKeys(b []byte, file string, cfg *Config) error {
 		for k := range r {
 			if !rules[k] {
 				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：rules 底下不认得的设定 %s，没有作用", filepath.Base(file), k))
+			}
+		}
+	}
+	if ev, ok := raw["events"].(map[string]any); ok {
+		evKeys, itemKeys := yamlKeys(reflect.TypeOf(EventsConfig{})), yamlKeys(reflect.TypeOf(EventConfig{}))
+		for k := range ev {
+			if !evKeys[k] {
+				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：events 底下不认得的设定 %s，没有作用", filepath.Base(file), k))
+			}
+		}
+		if list, ok := ev["list"].([]any); ok {
+			for _, item := range list {
+				if m, ok := item.(map[string]any); ok {
+					for k := range m {
+						if !itemKeys[k] {
+							cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：events.list 底下不认得的设定 %s，没有作用", filepath.Base(file), k))
+						}
+					}
+				}
 			}
 		}
 	}
@@ -268,6 +350,9 @@ func loadConfig() (Config, string, error) {
 		return cfg, path, errors.New("maxChars 要在 1..8")
 	}
 	if _, err := cfg.Rules.world(); err != nil {
+		return cfg, path, err
+	}
+	if _, _, err := cfg.Events.world(); err != nil {
 		return cfg, path, err
 	}
 	return cfg, path, nil

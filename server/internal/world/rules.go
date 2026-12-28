@@ -46,7 +46,8 @@ func DefaultRules() Rules {
 		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: 1, BattleSpeed: 1, EnemyGuardRate: 0.5}
 }
 
-// scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。
+// scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。战斗结算走 World.scaleExp（activity.go），
+// 它把活动倍率乘进 ExpRate 再用这里的算法；这里的 ExpRate 是合成后的总倍率。
 func (r Rules) scaleExp(exp int) int {
 	if exp <= 0 || r.ExpRate == 1 {
 		return exp

@@ -156,6 +156,7 @@ type World struct {
 	timeMen    []*entity          // 按时间换图的 NPC（TimeMan）
 	quizzes    map[int]*quizState // 角色 ID → 正在进行的猜谜（quiz.go）
 	fam        *Families          // 家族（所有线路共用，family.go）
+	events     *EventManager      // 限时活动（所有线路共用，activity.go）；nil = 没有活动
 	// inbox 是别的线路送来的事（post），世界协程在 Do 之后与 wake 时做
 	inboxMu sync.Mutex
 	inbox   []func()
@@ -259,6 +260,7 @@ func (w *World) Run(ctx context.Context) {
 			w.safe(w.sweepGround)
 			w.safe(w.tickPlayers)
 			w.safe(w.tickWars)
+			w.safe(w.tickEvents)
 		}
 	}
 }
@@ -379,6 +381,7 @@ func (w *World) Enter(c store.Character, cl Client) {
 		if e.gm {
 			cl.Send(&proto.GmMenu{Items: w.gmMenuItems()})
 		}
+		w.eventLoginNotice(e)
 		w.log.Info("上线", "char", e.name, "floor", e.floor, "x", e.x, "y", e.y, "gm", e.gm)
 	})
 }

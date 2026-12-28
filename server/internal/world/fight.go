@@ -114,7 +114,7 @@ func (w *World) startBattle(e *entity, a *data.EncountArea) {
 	}
 	enemies := make([]*battle.Fighter, len(specs))
 	for i, s := range specs {
-		s.DropRate = w.Rules.DropRate
+		s.DropRate = w.effectiveDropRate()
 		enemies[i] = battle.NewEnemy(s, battle.EnemySlot(i), w.game.Battle.Skills, w.rnd)
 	}
 	w.startBattleWith(e, enemies, nil, nil)
@@ -694,7 +694,7 @@ func (w *World) battleExp(e *entity, ft *fight) (char, pet, ride int) {
 				total += battle.KillExp(x.Exp, level, x.Level)
 			}
 		}
-		n := e.addExp.boost(w.Rules.scaleExp(total))
+		n := e.addExp.boost(w.scaleExp(total))
 		return n, n, n
 	}
 	for _, x := range ft.b.F {
@@ -715,7 +715,7 @@ func (w *World) battleExp(e *entity, ft *fight) (char, pet, ride int) {
 			pet += battle.KillExp(x.Exp, pf.Level, x.Level)
 		}
 	}
-	return e.addExp.boost(w.Rules.scaleExp(char)), e.addExp.boost(w.Rules.scaleExp(pet)), w.Rules.scaleExp(ride)
+	return e.addExp.boost(w.scaleExp(char)), e.addExp.boost(w.scaleExp(pet)), w.scaleExp(ride)
 }
 
 // gainExp 加经验并检查升级，返回升了几级（CHAR_LevelUpCheck）：

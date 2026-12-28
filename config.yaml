@@ -49,3 +49,23 @@ rules:
   allServLevel: 140
   allServFame: 1
   worldFame: 1            # 世界频道每句扣的声望，内部值，100 = 显示的 1 点（THEWORLDSNED）
+
+# 限时活动：排程时段内，经验 / 掉落倍率叠在上面 rules 的基础倍率（expRate / dropRate，
+# 预设原版 1 倍）之上相乘；多个活动同时进行时活动倍率之间也相乘。开始 / 结束会广播
+# 所有线路，玩家上线时也会看到进行中的活动。list 空 = 没有活动。
+# GM 可用 /event list|status|start 编号 [分钟]|stop 编号 手动开关（记审计，手动状态
+# 存数据库、重启后继续生效；排程状态重启后按时钟自动重算）。改设定要重启服务端。
+events:
+  timezone: Asia/Hong_Kong   # 排程用的时区（IANA 名）
+  list: []
+  # 例子（拿掉每行开头的 # 启用；days 空或不写 = 每天，end <= start = 跨夜到次日）：
+  # list:
+  #   - id: weekend-exp        # 唯一编号（小写英数、-、_），GM 指令用它指名
+  #     name: 周末经验加倍      # 显示名（公告与状态列表用）
+  #     days: [sat, sun]       # mon/tue/wed/thu/fri/sat/sun；跨夜以开始那天为准
+  #     start: "20:00"         # 当地时间（上面的 timezone）
+  #     end: "22:00"           # 可写 "24:00"；例如 start "23:00"、end "01:00" 是跨夜
+  #     expMult: 2             # 经验活动倍率（不写或 0 = 1 倍）；总倍率 = rules.expRate × 这个
+  #     dropMult: 1.5          # 掉落活动倍率（不写或 0 = 1 倍）；总倍率 = rules.dropRate × 这个
+  #     # announceStart: "周末加倍开跑！"   # 自定义公告（不写用预设文案，都会加【活动】前缀）
+  #     # announceEnd: "周末加倍结束，下周见！"

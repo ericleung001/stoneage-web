@@ -104,6 +104,17 @@ func main() {
 		log.Warn("数据库自动备份已停用（backupIntervalHours 为负数）")
 	}
 
+	// 限时活动：所有线路共用一份状态（排程由服务端时钟推导，GM 手动覆写存 kv，重启后读回）
+	eventDefs, eventLoc, _ := cfg.Events.world() // loadConfig 检查过了
+	events := world.NewEventManager(eventDefs, eventLoc, db, log)
+	if len(eventDefs) > 0 {
+		names := make([]string, len(eventDefs))
+		for i, d := range eventDefs {
+			names[i] = d.ID
+		}
+		log.Info("限时活动", "timezone", eventLoc.String(), "events", names)
+	}
+
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
 	var lines []*server.Line
 	var wg sync.WaitGroup
@@ -125,6 +136,7 @@ func main() {
 				families = w.Families()
 			}
 			w.ShareFamilies(families)
+			w.ShareEvents(events)
 			lines = append(lines, &server.Line{ID: id, Group: gname, Name: n, World: w})
 			wg.Add(1)
 			go func() { w.Run(ctx); wg.Done() }()
