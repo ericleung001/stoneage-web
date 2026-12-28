@@ -47,6 +47,17 @@ type battleRoom struct {
 	// pvp 是玩家对玩家（BATTLE_TYPE_P_vs_P，duel.go）；charaLost：已经有玩家倒下（BATTLE_FLG_CHARALOST，之后逃跑就要扣 DP）
 	pvp, charaLost bool
 	watchers       []*entity // 观战的人（watch.go）：收 BattleStart / BattleTurn / BattleJoin / BattleEnd，不在场上
+	// onDone 在整场战斗结束时叫一次（贏 / 輸 / 全逃 / 下線都算；世界 Boss 靠佢結算血量，worldboss.go）
+	onDone   func()
+	doneOnce bool
+}
+
+// roomDone 叫 room.onDone（只叫一次）。
+func (r *battleRoom) roomDone() {
+	if r.onDone != nil && !r.doneOnce {
+		r.doneOnce = true
+		r.onDone()
+	}
 }
 
 // member 是站在 slot（或它的宠物位置 slot+5）的玩家。
@@ -84,6 +95,14 @@ func (w *World) rollEncounter(e *entity) {
 		return
 	}
 	a := bd.AreaAt(e.floor, e.x, e.y)
+	if w.bossEnt != nil && e.floor == w.bossEnt.floor && e.x == w.bossEnt.x && e.y == w.bossEnt.y {
+		// 走到世界 Boss 身上：退回原格開打（同戰鬥 NPC 嘅 bump 一樣）
+		e.x, e.y = e.x-MOVE[e.dir][0], e.y-MOVE[e.dir][1]
+		e.client.Send(&proto.PosCorrect{X: e.x, Y: e.y, Dir: e.dir})
+		w.broadcastMove(e)
+		w.bossBattle(e)
+		return
+	}
 	if w.npcEnemyBump(e) { // 走到战斗 NPC 身上：不算遇敌，改由它开打（EVENY_npcEncount）
 		return
 	}
@@ -122,7 +141,7 @@ func (w *World) startBattle(e *entity, a *data.EncountArea) {
 
 // startBattleWith 是 BATTLE_CreateVsEnemy 共用的部分：e 对已经产生好、排好位置的 enemies 开打。
 // npc、onEnd 见 fight；有 onEnd 的战斗不判定偷袭（BATTLE_SurpriseCheck：WinFunc 不为 NULL 时返回 0）。
-func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entity, onEnd func(result string, members []*entity)) {
+func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entity, onEnd func(result string, members []*entity)) *battleRoom {
 	b := battle.New(w.rnd)
 	b.GuardScale, b.NoEnemyGuard = w.Rules.EnemyGuardRate, w.Rules.EnemyGuardRate <= 0
 	w.battleSeq++
@@ -166,9 +185,10 @@ func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entit
 	}
 	if surprise == 2 {
 		w.resolveTurn(room) // 被偷袭：第一回合不能下指令，直接结算
-		return
+		return room
 	}
 	w.armTurnTimer(room, 0)
+	return room
 }
 
 // joinRoom 让 m 站到位置 slot（宠物在 slot+5）。
@@ -334,6 +354,7 @@ func (w *World) battleTimeout(room *battleRoom) {
 			room.timer.Stop()
 		}
 		w.endWatchers(room)
+		room.roomDone()
 	}
 }
 
@@ -517,6 +538,7 @@ func (w *World) resolveTurn(room *battleRoom) {
 			room.timer.Stop()
 		}
 		w.endWatchers(room) // 全跑光了：观战的人也回地图
+		room.roomDone()
 		return
 	}
 	w.armTurnTimer(room, len(ev))
@@ -588,6 +610,7 @@ func (w *World) endBattle(room *battleRoom, win int) {
 	if room.onEnd != nil && result != "" {
 		room.onEnd(result, members)
 	}
+	room.roomDone()
 }
 
 // endMember 结算一个玩家：赢了按打倒的敌人给经验（battle.c 的经验分配 + CHAR_LevelUpCheck），倒下的人 HP 回到 1。回传结果。
@@ -913,6 +936,7 @@ func (w *World) abandonBattle(e *entity) {
 			room.timer.Stop()
 		}
 		w.endWatchers(room)
+		room.roomDone()
 	default:
 		w.tryResolve(room)
 	}

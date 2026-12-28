@@ -49,3 +49,32 @@ rules:
   allServLevel: 140
   allServFame: 1
   worldFame: 1            # 世界频道每句扣的声望，内部值，100 = 显示的 1 点（THEWORLDSNED）
+
+# 世界 Boss：定時喺指定地圖出現一隻全服共用血量嘅 Boss（每條線同一地圖各一隻，血量/參與/派獎全服一份）。
+# 同一時間全服只准一隊挑戰，打唔死扣咗嘅血保留俾下一隊；參與獎俾達 minDamage 嘅帳號，擊殺獎再加俾擊殺嗰場入場成員。
+# 防重派：同一場同一帳號只領一次（資料庫台賬），同一 IP 同場最多 maxRewardPerIP 個帳號領獎（防多開；共用 IP 多就調大，-1 不限）。
+# 擊殺時唔在線嘅參與者唔派獎。GM 隨時可以喺遊戲入面 /boss start|stop|status 手動開/停/查（入審計），唔受 enabled 影響。
+worldBoss:
+  enabled: false            # 定時出現開關（開之前先用 /boss start 試一次強度同位置）
+  name: 世界Boss・青龍       # 公告同地圖顯示名（留空用敵人模板名）
+  enemyId: 1031             # enemy1.txt 敵人編號（外形/技能/行動方針跟佢；1031 = 青龍 Lv60-63）
+  level: 60                 # Boss 等級
+  floor: 1006               # 出現樓層（1006 = 薩姆吉爾村）
+  x: 18                     # 出現座標（唔可走時自動喺附近搵可走格，公告用實際座標）
+  y: 22
+  hp: 30000                 # 血量上限（0 = 敵人天然血量 × hpMultiplier）
+  hpMultiplier: 1
+  atkMultiplier: 1          # 攻擊倍率
+  defMultiplier: 1          # 防禦倍率
+  times: ["20:00", "21:30"] # 每日出現時間（timezone 時區）
+  weekdays: []              # 邊幾日出現（0 = 星期日 .. 6 = 星期六；[] = 每日）
+  timezone: Asia/Hong_Kong  # 排程時區
+  durationMinutes: 30       # 未打死幾多分鐘後消失
+  participationGold: 5000   # 參與獎：石幣
+  participationExp: 20000   # 參與獎：經驗
+  participationItem: 0      # 參與獎：道具編號（0 = 無）
+  killGold: 20000           # 擊殺獎（額外）：石幣
+  killExp: 50000            # 擊殺獎（額外）：經驗
+  killItem: 0               # 擊殺獎道具編號（0 = 無；有寫就取代參與獎道具）
+  minDamage: 1              # 參與獎傷害門檻（成隊傷害計俾每個入場成員；0 = 入場就算）
+  maxRewardPerIP: 2         # 同 IP 同場最多領獎帳號數（0 = 預設 2，-1 = 不限）

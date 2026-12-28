@@ -46,9 +46,10 @@ type Config struct {
 	BackupDir           string      `yaml:"backupDir"`
 	BackupIntervalHours int         `yaml:"backupIntervalHours"`
 	BackupKeep          int         `yaml:"backupKeep"`
-	Log                 string      `yaml:"log"`      // 日志等级：debug / info / warn / error
-	MaxChars            int         `yaml:"maxChars"` // 每个账号的角色位（原版 2）
-	Rules               RulesConfig `yaml:"rules"`    // 游戏规则（world.Rules）
+	Log                 string      `yaml:"log"`       // 日志等级：debug / info / warn / error
+	MaxChars            int         `yaml:"maxChars"`  // 每个账号的角色位（原版 2）
+	Rules               RulesConfig `yaml:"rules"`     // 游戏规则（world.Rules）
+	WorldBoss           BossConfig  `yaml:"worldBoss"` // 世界 Boss（world.BossConfig）
 }
 
 // RulesConfig 是 config.yaml 的 rules，对应 world.Rules（时间都以秒为单位）。没写的项目用原版的值。
@@ -76,6 +77,53 @@ type RulesConfig struct {
 	BattleSpeed   float64 `yaml:"battleSpeed"`    // 战斗演出的速度倍数（0.25..4，1 是原版）
 	PetDeathLoss  float64 `yaml:"petDeathLoss"`   // 宠物倒下扣掉几级的成长（0..10；0 不扣，照原版）
 	EnemyGuard    float64 `yaml:"enemyGuardRate"` // 敌人选防御的机会倍率（0..1；1 原版，0 不防御）
+}
+
+// BossConfig 是 config.yaml 的 worldBoss，對應 world.BossConfig。沒寫的項目用 DefaultBossConfig 的值
+// （排程預設關閉，GM 可以 /boss start 手動開）。
+type BossConfig struct {
+	Enabled         bool     `yaml:"enabled"`
+	Name            string   `yaml:"name"`
+	EnemyID         int      `yaml:"enemyId"`
+	Level           int      `yaml:"level"`
+	Floor           int      `yaml:"floor"`
+	X               int      `yaml:"x"`
+	Y               int      `yaml:"y"`
+	HP              int      `yaml:"hp"`
+	HPMultiplier    float64  `yaml:"hpMultiplier"`
+	AtkMultiplier   float64  `yaml:"atkMultiplier"`
+	DefMultiplier   float64  `yaml:"defMultiplier"`
+	Times           []string `yaml:"times"`
+	Weekdays        []int    `yaml:"weekdays"`
+	Timezone        string   `yaml:"timezone"`
+	DurationMinutes int      `yaml:"durationMinutes"`
+	PartGold        int      `yaml:"participationGold"`
+	PartExp         int      `yaml:"participationExp"`
+	PartItem        int      `yaml:"participationItem"`
+	KillGold        int      `yaml:"killGold"`
+	KillExp         int      `yaml:"killExp"`
+	KillItem        int      `yaml:"killItem"`
+	MinDamage       int      `yaml:"minDamage"`
+	MaxRewardPerIP  int      `yaml:"maxRewardPerIP"`
+}
+
+func bossConfig(c world.BossConfig) BossConfig {
+	return BossConfig{Enabled: c.Enabled, Name: c.Name, EnemyID: c.EnemyID, Level: c.Level,
+		Floor: c.Floor, X: c.X, Y: c.Y, HP: c.HP, HPMultiplier: c.HPMult, AtkMultiplier: c.AtkMult,
+		DefMultiplier: c.DefMult, Times: c.Times, Weekdays: c.Weekdays, Timezone: c.Timezone,
+		DurationMinutes: c.Duration, PartGold: c.PartGold, PartExp: c.PartExp, PartItem: c.PartItem,
+		KillGold: c.KillGold, KillExp: c.KillExp, KillItem: c.KillItem, MinDamage: c.MinDamage,
+		MaxRewardPerIP: c.MaxRewardPerIP}
+}
+
+func (c BossConfig) world() (world.BossConfig, error) {
+	w := world.BossConfig{Enabled: c.Enabled, Name: c.Name, EnemyID: c.EnemyID, Level: c.Level,
+		Floor: c.Floor, X: c.X, Y: c.Y, HP: c.HP, HPMult: c.HPMultiplier, AtkMult: c.AtkMultiplier,
+		DefMult: c.DefMultiplier, Times: c.Times, Weekdays: c.Weekdays, Timezone: c.Timezone,
+		Duration: c.DurationMinutes, PartGold: c.PartGold, PartExp: c.PartExp, PartItem: c.PartItem,
+		KillGold: c.KillGold, KillExp: c.KillExp, KillItem: c.KillItem, MinDamage: c.MinDamage,
+		MaxRewardPerIP: c.MaxRewardPerIP}
+	return w, w.Validate()
 }
 
 func rulesConfig(r world.Rules) RulesConfig {
@@ -127,7 +175,8 @@ type LineGroup struct {
 func defaultConfig() Config {
 	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client",
 		Groups: []LineGroup{{Name: "石器时代", Lines: []string{"一线", "二线", "三线"}}},
-		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules())}
+		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules()),
+		WorldBoss: bossConfig(world.DefaultBossConfig())}
 }
 
 // findConfig 先找当前目录的 config.yaml，再找执行档上一层（bin/ 的上一层就是 h5/）。
@@ -174,6 +223,14 @@ func checkKeys(b []byte, file string, cfg *Config) error {
 			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：%s 是游戏规则，应该写在 rules: 底下（这次照样套用了）", filepath.Base(file), k))
 		default:
 			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：不认得的设定 %s，没有作用", filepath.Base(file), k))
+		}
+	}
+	if r, ok := raw["worldBoss"].(map[string]any); ok {
+		boss := yamlKeys(reflect.TypeOf(BossConfig{}))
+		for k := range r {
+			if !boss[k] {
+				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s：worldBoss 底下不认得的设定 %s，没有作用", filepath.Base(file), k))
+			}
 		}
 	}
 	if r, ok := raw["rules"].(map[string]any); ok {
@@ -268,6 +325,9 @@ func loadConfig() (Config, string, error) {
 		return cfg, path, errors.New("maxChars 要在 1..8")
 	}
 	if _, err := cfg.Rules.world(); err != nil {
+		return cfg, path, err
+	}
+	if _, err := cfg.WorldBoss.world(); err != nil {
 		return cfg, path, err
 	}
 	return cfg, path, nil

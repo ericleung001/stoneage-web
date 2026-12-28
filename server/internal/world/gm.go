@@ -91,6 +91,7 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/banip", Name: "封IP", Args: []string{"角色", "天数", "原因"}, Kinds: []string{"player", "", ""}, Defaults: []string{"", "7", ""}, Hint: "封在线玩家的来源 IP 并踢下线；天数 0 = 永久。共用 IP（宿舍/CGNAT）会误伤，慎用"},
 	{Group: "管理", Cmd: "/unbanip", Name: "解封IP", Args: []string{"IP"}, Kinds: []string{""}, Hint: "按 IP 解封"},
 	{Group: "管理", Cmd: "/audit", Name: "审计记录", Args: []string{"笔数"}, Kinds: []string{""}, Defaults: []string{"10"}, Hint: "最近的 GM 操作记录（谁、何时、指令、对象、结果）"},
+	{Group: "管理", Cmd: "/boss", Name: "世界Boss", Args: []string{"動作"}, Kinds: []string{"opt:start|stop|status"}, Defaults: []string{"status"}, Hint: "start 手動開一場（唔理排程開關）、stop 停掉在場 Boss（唔派獎）、status 睇血量與參與人數；全部入審計"},
 	{Group: "管理", Cmd: "/announce", Name: "公告", Args: []string{"内容"}, Kinds: []string{""}, Hint: "发给这条线路上所有的人"},
 	{Group: "管理", Cmd: "/kick", Name: "踢下线", Args: []string{"角色"}, Kinds: []string{"player"}},
 	{Group: "管理", Cmd: "/setpw", Name: "改密码", Args: []string{"角色", "新密码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改密码（8..64 位；给忘了安全码的人用）"},
@@ -398,6 +399,26 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 			return true
 		}
 		w.startBattle(e, a)
+	case "/boss": // /boss start|stop|status：世界 Boss 手動開 / 停 / 查（worldboss.go；審計由 gmCommand 包一層記）
+		switch {
+		case len(f) < 2 || f[1] == "status":
+			reply("%s", w.bossStatus())
+		case f[1] == "start":
+			key := fmt.Sprintf("boss-manual-%d", w.now().Unix())
+			if msg, ok := w.startBoss(key, w.now().Add(time.Duration(w.Boss.Duration)*time.Minute)); ok {
+				reply("世界 Boss 已手動開啟（%s）", key)
+			} else {
+				reply("開不了：%s", msg)
+			}
+		case f[1] == "stop":
+			if w.stopBoss("被 GM 停掉") {
+				reply("世界 Boss 已停掉（唔派獎）")
+			} else {
+				reply("世界 Boss 不在場")
+			}
+		default:
+			return usage()
+		}
 	case "/announce":
 		msg := strings.TrimSpace(strings.TrimPrefix(text, f[0]))
 		if msg == "" {

@@ -19,6 +19,7 @@ import { Shop } from "./shop.ts";
 import { PetSkillShop, drawPetSelect } from "./petshop.ts";
 import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
+import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
 import { AiMemory } from "./aismart.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
@@ -333,6 +334,7 @@ const app: App = {
     // 没有发言者的是系统文字（原版 CHAR_talkToCli(..., -1, ...)，如"交出某某。"），只显示内容
     // GM 指令选单：只有 GM 上线时服务端才发（config.yaml 的 gms）
     c.on("GmMenu", (m) => { gmItems = m.items; if (screen instanceof FieldScreen) screen.setGmMenu(m.items); });
+    c.on("WorldBoss", (m) => { boss = bossBanner(boss, m); }); // 世界 Boss 出現 / 血量更新 / 消失（公告文字經 ChatMsg 嚟）
     c.on("AccountInfo", (m) => { if (screen instanceof FieldScreen) screen.menus.setAccountInfo(m); });
     c.on("AccountResult", (m) => { chat(m.message, m.ok ? FONT.GREEN : FONT.RED); if (screen instanceof FieldScreen) screen.menus.accountResult(m.ok); });
     c.on("QuestLog", (m) => { questLog = m.quests ?? []; questAvail = m.available ?? []; if (screen instanceof FieldScreen) screen.setQuests(questLog); });
@@ -538,6 +540,7 @@ let pendingBattle: { start: S2CBattleStart; queue: (() => void)[] } | null = nul
 let addressBook: AddressEntry[] = [];
 let familyStatus: S2CFamilyStatus | null = null; // F 状态（家族、职位、频道）
 let gmItems: GmItem[] = []; // GM 指令选单（不是 GM 时是空的）
+let boss: BossBanner | null = null; // 世界 Boss 橫額（WorldBoss 訊息，worldboss.ts）
 let questLog: QuestEntry[] = []; // 任务日志（QuestLog，上线与旗标变动时服务端送）
 let questAvail: QuestEntry[] = []; // 可以接的任务（QuestLog.available）
 // 智能战斗学到的伤害：每个角色一份（换角色时换）
@@ -988,6 +991,17 @@ class FieldScreen implements Screen {
     }
     // 聊天欄貼左下角、右上 HUD 貼右邊：呢段用真座標（originX=0），唔跟 800 置中
     ui.originX = 0;
+    // 世界 Boss 橫額（頂置中）：名 + 位置、血條、參與人數同倒數
+    if (boss) {
+      const bw = 420, bx = (VIEW_W - bw) / 2, by = 36;
+      ui.box(bx, by, bx + bw, by + 52, "rgba(0,0,0,0.65)", true);
+      ui.box(bx, by, bx + bw, by + 52, "#c0392b", false);
+      const title = display(bossTitle(boss)), detail = display(bossDetail(boss, Date.now()));
+      ui.textRaw(bx + (bw - measure(title)) / 2, by + 6, title, FONT.YELLOW);
+      ui.box(bx + 10, by + 26, bx + bw - 10, by + 34, "rgba(255,255,255,0.25)", true);
+      ui.box(bx + 10, by + 26, bx + 10 + (bw - 20) * bossHpPct(boss) / 100, by + 34, "#e74c3c", true);
+      ui.textRaw(bx + (bw - measure(detail)) / 2, by + 37, detail, FONT.WHITE);
+    }
     // 聊天栏：左下角最近几行（行数在系统 → 聊天设定里调）
     const end = chatLog.length - chatScroll, lines = settings.chatLines > 0 && !this.chatWnd ? chatLog.slice(Math.max(0, end - settings.chatLines), end) : []; // 完整记录开着时不画（会叠在一起）
     lines.forEach((l, i) => ui.textRaw(8, 548 - (lines.length - i) * 17, l.text, l.color)); // 入 log 時已轉換/玩家原文，唔好再轉

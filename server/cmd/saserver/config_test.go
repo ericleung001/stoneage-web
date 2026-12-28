@@ -81,3 +81,29 @@ func TestAllowRegistrationDefault(t *testing.T) {
 		t.Error("allowRegistration: false 应该盖掉预设")
 	}
 }
+
+// worldBoss 預設排程關閉、香港時間；config.local.yaml 只寫幾項時其餘保留預設，寫錯拒絕。
+func TestWorldBossConfig(t *testing.T) {
+	cfg := defaultConfig()
+	b, err := cfg.WorldBoss.world()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Enabled || b.Timezone != "Asia/Hong_Kong" || len(b.Times) != 2 || b.MaxRewardPerIP != 2 {
+		t.Errorf("worldBoss 預設唔啱：%+v", b)
+	}
+	if err := yaml.Unmarshal([]byte("worldBoss:\n  enabled: true\n  times: [\"19:00\"]\n  maxRewardPerIP: -1\n"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	b, err = cfg.WorldBoss.world()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.Enabled || len(b.Times) != 1 || b.Times[0] != "19:00" || b.EnemyID != 1031 || b.HP != 30000 {
+		t.Errorf("worldBoss 部分覆寫唔啱：%+v", b)
+	}
+	cfg.WorldBoss.Times = []string{"25:00"}
+	if _, err := cfg.WorldBoss.world(); err == nil {
+		t.Error("times 25:00 應該唔得")
+	}
+}
