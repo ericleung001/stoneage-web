@@ -15,6 +15,7 @@
 import type { PetInfo, PetSkill, S2CPets } from "./proto.gen.ts";
 import { ANIM, findAction } from "./assets.ts";
 import { FONT, FONT_SIZE, SYS, InputBox, boxColor, measure, type Ui } from "./ui.ts";
+import { isReservedName } from "./reserved.ts";
 
 const CG = {
   PET_WND_VIEW: 26044, PET_WND_DETAIL: 26045, NAME_CHANGE_WND: 26049, PET_WAZA_WND: 26130, PET_WAZA_BAR_1: 26131,
@@ -352,6 +353,7 @@ export class PetWindow {
     const box = this.renameBox;
     if (!box) return;
     let name = box.value.trim();
+    if (isReservedName(name)) return; // 保留名：不送出，改名窗留住俾玩家改（server 亦會擋）
     while (bytes(name) > PET_NAME_LEN) name = name.slice(0, -1);
     const slot = this.sel;
     this.closeRename();

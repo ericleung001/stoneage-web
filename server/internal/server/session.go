@@ -20,6 +20,7 @@ import (
 
 	"sa/server/internal/data"
 	"sa/server/internal/proto"
+	"sa/server/internal/reserved"
 	"sa/server/internal/store"
 	"sa/server/internal/world"
 )
@@ -359,6 +360,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 		}
 		if msg := s.banMessage(ctx, ""); msg != "" {
 			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
+		if reserved.IsReserved(m.Account) {
+			s.Send(&proto.AuthResult{OK: false, Message: reserved.Message})
 			return
 		}
 		if s.srv.GMs[strings.ToLower(m.Account)] {
@@ -802,6 +807,10 @@ func (s *session) createChar(ctx context.Context, m *proto.CharCreate) {
 		Earth: m.Earth, Water: m.Water, Fire: m.Fire, Wind: m.Wind}
 	if n := utf8.RuneCountInString(name); n < 1 || n > charNameLen || !validCharName(name) {
 		reply("名字为 1–8 个字，只能用中文、字母和数字")
+		return
+	}
+	if reserved.IsReserved(name) {
+		reply(reserved.Message)
 		return
 	}
 	if err := opt.Validate(); err != nil {

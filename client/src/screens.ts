@@ -13,6 +13,7 @@ import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
 import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
+import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -384,7 +385,9 @@ export class LoginScreen implements Screen {
       if (secret.length < 4 || secret.length > 32) return "安全码要 4–32 位。";
       return null;
     };
-    const err = kind === "register" ? check(v[1], v[2], v[3]) : check(v[2], v[3], v[1]);
+    const err = kind === "register"
+      ? check(v[1], v[2], v[3]) ?? (isReservedName(account) ? RESERVED_MESSAGE : null)
+      : check(v[2], v[3], v[1]);
     if (err) { this.say(err); return; }
     this.busy = true;
     try {
@@ -725,6 +728,7 @@ export class MakeEditScreen implements Screen {
     if (st.attrPoint > 0) return this.app.message("请将属性的点数分配完毕！");
     if (this.app.chars.some((c) => c.name === name)) return this.app.message("已经有同名的人物存在了！");
     if (/\s/.test(this.nameBox.value) || /\s/.test(name)) return this.app.message("名字里面不可以有空白！");
+    if (isReservedName(name)) return this.app.message(RESERVED_MESSAGE);
     st.name = name;
     this.app.go(new HomeTownScreen(this.app, this.make, st, this.face));
   }
