@@ -41,6 +41,7 @@ func main() {
 	}
 	rules, _ := cfg.Rules.world() // loadConfig 检查过了
 	bossCfg, _ := cfg.WorldBoss.world()
+	arena, _ := cfg.PvpArena.world()
 	log.Info("设定", "file", cfgPath, "addr", cfg.Addr, "gms", cfg.GMs, "maxChars", cfg.MaxChars, "rules", fmt.Sprintf("%+v", cfg.Rules))
 	start := time.Now()
 	game, err := data.Load(cfg.Data)
@@ -133,6 +134,7 @@ func main() {
 			w.GMs = gms
 			w.Rules = rules
 			w.Boss = bossCfg
+			w.Arena = arena
 			w.Name = gname + n
 
 			if families == nil {

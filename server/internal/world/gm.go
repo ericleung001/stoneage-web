@@ -77,6 +77,8 @@ var gmMenu = []proto.GmItem{
 	{Group: "战斗", Cmd: "/encount", Name: "立即遇敌", Args: []string{"敌人", "等级"}, Kinds: []string{"enemy", ""}, Defaults: []string{"", ""},
 		Hint: "不填敌人就按这里的遇敌区域开打；填了敌人编号就跟它单挑（哪里都行，等级不填用它的最低等级）"},
 	{Group: "战斗", Cmd: "/noenc", Name: "不遇敌", Hint: "切换：走路不会遇敌"},
+	{Group: "其他", Cmd: "/arena", Name: "PvP 擂台", Args: []string{"動作", "模式"}, Kinds: []string{"opt:start|stop|status", "opt:1v1|5v5"}, Defaults: []string{"status", "1v1"},
+		Hint: "start 手動開啟擂台排隊、stop 關閉手動開啟、status 看狀態（操作入審計）"},
 	{Group: "其他", Cmd: "/war", Name: "家族对战", Args: []string{"对战场", "设成"}, Kinds: []string{"", "opt:prepare|fight|end|clear|show"}, Defaults: []string{"1", "show"},
 		Hint: "对战场 1..4 庄园、11..15 家族 PK 场：prepare 现在可进场、fight 马上开打、end 立刻判胜负、clear 清掉排程"},
 	{Group: "其他", Cmd: "/event", Name: "任务旗标", Args: []string{"编号", "设成"}, Kinds: []string{"", "opt:done|now|clear"}, Defaults: []string{"", "done"}, Hint: "done 做完、now 进行中、clear 清掉"},
@@ -699,6 +701,8 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		w.petsChanged(e)
 		reply("%s 的忠诚度为 %d", p.displayName(), w.petLoyalty(e, p))
 
+	case "/arena": // /arena start [1v1|5v5]|stop|status：PvP 擂台（arena.go）
+		reply("%s", w.gmArena(e, f[1:]))
 	case "/war": // /war 对战场 prepare|fight|end|clear|show：把家族对战的排程拨到某个阶段
 		id := num(1, 1, 99)
 		if bad {
