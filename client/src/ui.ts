@@ -37,18 +37,33 @@ export class Mouse {
   x = -1; y = -1; down = false; clicked = false; rightClicked = false;
   downAt = 0; // 左键按下的时刻（原版 mouseLeftPushTime 用）
   attach(canvas: HTMLCanvasElement) {
-    const pos = (e: MouseEvent) => {
+    // Pointer Events 統一滑鼠 / 觸控 / 筆：手機點按就是左鍵點擊（選單、NPC、點擊移動照常），
+    // 桌面滑鼠行為不變；多點觸控只認第一個落在畫布上的指標，搖桿那隻手指由 touch.ts 自己處理
+    let activePointer = -1;
+    const pos = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect(); // 画布的像素数跟着显示大小变（fitView），滑鼠要换算成 800×600 的逻辑座标
       [this.x, this.y] = logicalPoint(e.clientX, e.clientY, r);
     };
-    canvas.addEventListener("mousemove", pos);
-    canvas.addEventListener("mousedown", (e) => {
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" && e.pointerId !== activePointer) return;
+      pos(e);
+    });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse") {
+        if (activePointer !== -1) return;
+        activePointer = e.pointerId;
+      }
       pos(e);
       if (e.button === 0) { this.down = true; this.clicked = true; this.downAt = performance.now(); }
       if (e.button === 2) this.rightClicked = true;
     });
-    addEventListener("mouseup", () => { this.down = false; });
-    canvas.addEventListener("mouseleave", () => { this.x = this.y = -1; });
+    const up = (e: PointerEvent) => {
+      if (e.pointerId === activePointer) activePointer = -1;
+      if (e.button === 0 || e.pointerType !== "mouse") this.down = false;
+    };
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+    canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") this.x = this.y = -1; });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 }
