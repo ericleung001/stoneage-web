@@ -42,18 +42,19 @@ export interface TouchHandlers {
   auto(): void;
 }
 
+// 舞台本身已扣 safe-area（main.ts layoutStage），控制層貼舞台邊即避開 home indicator，唔使再加 env()
 const CSS = `
 .sa-touch { position: absolute; inset: 0; pointer-events: none; z-index: 5;
   font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Microsoft YaHei", "PingFang SC", sans-serif;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .sa-touch[hidden] { display: none; }
-.sa-touch .stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(64px, env(safe-area-inset-bottom));
+.sa-touch .stick { position: absolute; left: 18px; bottom: 64px;
   width: clamp(104px, 24vmin, 144px); height: clamp(104px, 24vmin, 144px); border-radius: 50%;
   background: rgba(20, 16, 10, 0.38); border: 2px solid rgba(255, 234, 57, 0.45); pointer-events: auto; touch-action: none; }
 .sa-touch .knob { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; border-radius: 50%;
   background: rgba(255, 234, 57, 0.55); border: 2px solid rgba(0, 0, 0, 0.35);
   transform: translate(-50%, -50%); pointer-events: none; }
-.sa-touch .btns { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(56px, env(safe-area-inset-bottom));
+.sa-touch .btns { position: absolute; right: 14px; bottom: 56px;
   display: grid; grid-template-columns: repeat(2, clamp(54px, 13vmin, 68px)); gap: 10px; pointer-events: none; }
 .sa-touch button { pointer-events: auto; touch-action: none; width: clamp(54px, 13vmin, 68px); height: clamp(54px, 13vmin, 68px);
   border-radius: 50%; border: 2px solid rgba(255, 234, 57, 0.5); background: rgba(20, 16, 10, 0.45);
@@ -61,8 +62,8 @@ const CSS = `
 .sa-touch button:active, .sa-touch button.on { background: rgba(255, 234, 57, 0.55); color: #201a08; text-shadow: none; }
 .sa-touch .confirm { grid-column: 2; width: clamp(64px, 16vmin, 80px); height: clamp(64px, 16vmin, 80px); justify-self: end; }
 @media (orientation: portrait) {
-  .sa-touch .stick { bottom: max(18px, env(safe-area-inset-bottom)); }
-  .sa-touch .btns { bottom: max(14px, env(safe-area-inset-bottom)); }
+  .sa-touch .stick { bottom: 18px; }
+  .sa-touch .btns { bottom: 14px; }
 }
 `;
 

@@ -350,6 +350,8 @@ export class InputBox {
     el.type = opts.password ? "password" : "text";
     if (opts.maxLength) el.maxLength = opts.maxLength;
     el.autocomplete = "off";
+    el.autocapitalize = "off";
+    el.enterKeyHint = "done";
     el.spellcheck = false;
     Object.assign(el.style, {
       position: "absolute", background: "transparent", border: "0", outline: "none", padding: "0",
@@ -368,7 +370,8 @@ export class InputBox {
     const x = rx + (this.anchored ? 0 : viewOx());
     Object.assign(this.el.style, {
       left: `${r.left - p.left + x * k}px`, top: `${r.top - p.top + y * k}px`,
-      width: `${w * k}px`, height: `${h * k}px`, fontSize: `${FONT_SIZE * k}px`,
+      // iOS 輸入框字體 <16px 一 focus 就自動放大成頁，之後按唔到掣；封底 16px
+      width: `${w * k}px`, height: `${Math.max(h * k, 20)}px`, fontSize: `${Math.max(16, FONT_SIZE * k)}px`,
     });
   }
 

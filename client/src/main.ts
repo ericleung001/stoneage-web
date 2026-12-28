@@ -10,7 +10,7 @@ import { Renderer } from "./renderer.ts";
 import { LineScreen, CharSelectScreen, LoginScreen, type App, type Screen, CG } from "./screens.ts";
 import { FONT, FONT_FAMILY, FONT_SIZE, InputBox, Mouse, Ui, drawOverlay, fitOverlay, fitView, measure } from "./ui.ts";
 import { display } from "./i18n.ts";
-import { VIEW_W, rightX, setViewWidth, stageSizeFor, viewOx } from "./viewport.ts";
+import { VIEW_W, parseInset, rightX, setViewWidth, stageRectFor, viewOx, type SafeInsets } from "./viewport.ts";
 import { FONT_PAL, Menus, saveSettings, settings } from "./menus.ts";
 import { ACTION_KEYS } from "./actions.ts";
 import { ETC, FieldPanel } from "./fieldpanel.ts";
@@ -50,15 +50,47 @@ function battleBgm(boss: boolean, floor: number, fieldBgm: number): number {
 }
 /** 真闊螢幕舞台佈局：邏輯闊跟窗口比例（800..1280 封頂），舞台 CSS 尺寸填滿窗口唔拉伸；每幀行，resize/轉向即時生效 */
 const stage = canvas.parentElement!;
+// iOS safe-area insets 由 CSS env() 經 :root 變數讀出；尺寸變先重讀，唔使每幀 getComputedStyle
+let insets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+let insetKey = "";
+function readInsets(w: number, h: number) {
+  const key = `${w}x${h}`;
+  if (key === insetKey) return;
+  insetKey = key;
+  const cs = getComputedStyle(document.documentElement);
+  insets = {
+    top: parseInset(cs.getPropertyValue("--sa-top")), right: parseInset(cs.getPropertyValue("--sa-right")),
+    bottom: parseInset(cs.getPropertyValue("--sa-bottom")), left: parseInset(cs.getPropertyValue("--sa-left")),
+  };
+}
 function layoutStage() {
   const vv = visualViewport;
-  const { cssW, cssH, logicalW } = stageSizeFor(vv?.width ?? innerWidth, vv?.height ?? innerHeight);
-  setViewWidth(logicalW);
-  stage.style.width = `${cssW}px`;
-  stage.style.height = `${cssH}px`;
+  const w = vv?.width ?? innerWidth, h = vv?.height ?? innerHeight;
+  readInsets(w, h);
+  // 舞台喺扣走 safe-area 嘅可用範圍置中：底行避開 home indicator / Safari 工具列；
+  // vv offset 處理軟鍵盤彈出時 iOS 移位，鍵盤開住舞台縮到鍵盤上面可見範圍
+  const r = stageRectFor(w, h, insets, vv?.offsetLeft ?? 0, vv?.offsetTop ?? 0);
+  setViewWidth(r.logicalW);
+  stage.style.width = `${r.cssW}px`;
+  stage.style.height = `${r.cssH}px`;
+  stage.style.left = `${r.left}px`;
+  stage.style.top = `${r.top}px`;
   stage.style.aspectRatio = "auto";
 }
 layoutStage();
+addEventListener("resize", layoutStage);
+addEventListener("orientationchange", () => { insetKey = ""; layoutStage(); });
+visualViewport?.addEventListener("resize", layoutStage);
+visualViewport?.addEventListener("scroll", layoutStage);
+
+// 手機/PWA 禁止縮放：viewport meta 鎖 scale 之外，iOS Safari 仲要攔 gesture 事件同
+// 多指 touchmove；雙擊放大由 touch-action:none 處理，dblclick 再補一刀。
+// 輸入框唔攔（要打字/選字），桌面 Ctrl+滾輪瀏覽器縮放唔受影響（只攔觸控手勢）。
+for (const t of ["gesturestart", "gesturechange", "gestureend"]) {
+  addEventListener(t, (e) => e.preventDefault(), { passive: false });
+}
+addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+addEventListener("dblclick", (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
 
 const mouse = new Mouse();
 mouse.attach(canvas);

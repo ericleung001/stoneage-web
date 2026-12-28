@@ -45,3 +45,28 @@ export function coverRect(imgW: number, imgH: number, viewW = VIEW_W, viewH = VI
   const w = imgW * s, h = imgH * s;
   return [(viewW - w) / 2, (viewH - h) / 2, w, h];
 }
+
+export interface SafeInsets { top: number; right: number; bottom: number; left: number; }
+
+/**
+ * 安全區內舞台矩形：喺 visualViewport 扣走 safe-area insets（iPhone home
+ * indicator / 瀏海 / Safari 工具列）之後嘅可用範圍入面置中，底行永遠喺
+ * 安全區上面㩒得到。offsetX/offsetY 係 visualViewport 喺 layout viewport
+ * 嘅偏移（軟鍵盤彈出、工具列伸縮時 iOS 會移位）。
+ */
+export function stageRectFor(viewW: number, viewH: number, insets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 }, offsetX = 0, offsetY = 0) {
+  const availW = Math.max(0, viewW - insets.left - insets.right);
+  const availH = Math.max(0, viewH - insets.top - insets.bottom);
+  const { cssW, cssH, logicalW } = stageSizeFor(availW, availH);
+  return {
+    cssW, cssH, logicalW,
+    left: offsetX + insets.left + (availW - cssW) / 2,
+    top: offsetY + insets.top + (availH - cssH) / 2,
+  };
+}
+
+/** CSS env(safe-area-inset-*) 讀數解析（"34px" → 34，讀唔到 → 0） */
+export function parseInset(v: string | null | undefined): number {
+  const n = parseFloat(v ?? "");
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}

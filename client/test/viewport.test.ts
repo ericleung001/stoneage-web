@@ -1,7 +1,7 @@
 // 真闊螢幕視口測試：邏輯闊自適應/封頂、舞台尺寸、座標映射、錨點、背景 cover。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_VIEW_W, MIN_VIEW_W, coverRect, logicalWidthFor, rightX, setViewWidth, stageSizeFor, viewOx } from "../src/viewport.ts";
+import { MAX_VIEW_W, MIN_VIEW_W, coverRect, logicalWidthFor, parseInset, rightX, setViewWidth, stageRectFor, stageSizeFor, viewOx } from "../src/viewport.ts";
 import { logicalPoint } from "../src/ui.ts";
 
 test("邏輯闊跟比例：4:3=800、16:9≈1067、超闊封頂 1280、直身 800", () => {
@@ -58,4 +58,30 @@ test("背景 cover：唔變形填滿、置中裁溢出", () => {
   assert.ok(Math.abs(w / h - 800 / 600) < 0.001, "比例不變");
   // 800 視口原圖原大
   assert.deepEqual(coverRect(800, 600, 800, 600), [0, 0, 800, 600]);
+});
+
+test("safe-area：iPhone 橫屏舞台扣瀏海/home indicator，底邊喺安全區內", () => {
+  // 844×390，左右瀏海 47、底 home indicator 21
+  const r = stageRectFor(844, 390, { top: 0, right: 47, bottom: 21, left: 47 });
+  assert.ok(r.left >= 47 && r.left + r.cssW <= 844 - 47 + 0.01);
+  assert.ok(r.top + r.cssH <= 390 - 21 + 0.01, "底行避開 home indicator");
+  assert.ok(Math.abs(r.cssW / r.cssH - r.logicalW / 600) < 0.01, "唔變形");
+});
+
+test("safe-area：直屏 + 軟鍵盤 offset，舞台喺可見範圍內", () => {
+  const r = stageRectFor(390, 500, { top: 47, right: 0, bottom: 34, left: 0 }, 0, 120);
+  assert.equal(r.cssW, 390);
+  assert.ok(r.top >= 120 + 47);
+  assert.ok(r.top + r.cssH <= 120 + 500 - 34 + 0.01);
+  // 無 inset 時同 stageSizeFor 一致、置中
+  const d = stageRectFor(1920, 1080);
+  assert.deepEqual([d.cssW, d.cssH, d.left, d.top], [1920, 1080, 0, 0]);
+});
+
+test("parseInset：px 字串解析，垃圾值回 0", () => {
+  assert.equal(parseInset("34px"), 34);
+  assert.equal(parseInset(" 0px"), 0);
+  assert.equal(parseInset(""), 0);
+  assert.equal(parseInset(null), 0);
+  assert.equal(parseInset("-5px"), 0);
 });
