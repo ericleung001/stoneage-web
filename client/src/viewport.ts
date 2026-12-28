@@ -23,8 +23,12 @@ export function viewOx(): number { return (VIEW_W - MIN_VIEW_W) / 2; }
 /** 貼右邊錨點：離右邊 offset 像素嘅 x（800 時代嘅 792 = rightX(8)） */
 export function rightX(offset: number): number { return VIEW_W - offset; }
 
-/** 窗口 CSS 大小 → 邏輯闊度：比例闊過 4:3 先擴闊，封頂 MAX_VIEW_W */
-export function logicalWidthFor(viewW: number, viewH: number): number {
+/** 每畫面視口模式：wide = 闊螢幕擴闊（登入/遊戲）；4:3 = 固定 800×600（選角/創角，Leung 要求唔改） */
+export type ViewportMode = "wide" | "4:3";
+
+/** 窗口 CSS 大小 → 邏輯闊度：比例闊過 4:3 先擴闊，封頂 MAX_VIEW_W；4:3 模式永遠 800 */
+export function logicalWidthFor(viewW: number, viewH: number, mode: ViewportMode = "wide"): number {
+  if (mode === "4:3") return MIN_VIEW_W;
   if (!(viewW > 0) || !(viewH > 0)) return MIN_VIEW_W;
   return Math.max(MIN_VIEW_W, Math.min(MAX_VIEW_W, VIEW_H * viewW / viewH));
 }
@@ -33,8 +37,8 @@ export function logicalWidthFor(viewW: number, viewH: number): number {
  * 窗口入面舞台嘅 CSS 大小 + 邏輯闊度：舞台比例 = 邏輯闊:600，永遠唔拉伸。
  * 16:9 窗口舞台填滿；超闊封頂後左右留邊；直身上下留邊。
  */
-export function stageSizeFor(viewW: number, viewH: number): { cssW: number; cssH: number; logicalW: number } {
-  const logicalW = logicalWidthFor(viewW, viewH);
+export function stageSizeFor(viewW: number, viewH: number, mode: ViewportMode = "wide"): { cssW: number; cssH: number; logicalW: number } {
+  const logicalW = logicalWidthFor(viewW, viewH, mode);
   const cssW = Math.min(viewW, viewH * logicalW / VIEW_H);
   return { cssW, cssH: cssW * VIEW_H / logicalW, logicalW };
 }
@@ -54,10 +58,10 @@ export interface SafeInsets { top: number; right: number; bottom: number; left: 
  * 安全區上面㩒得到。offsetX/offsetY 係 visualViewport 喺 layout viewport
  * 嘅偏移（軟鍵盤彈出、工具列伸縮時 iOS 會移位）。
  */
-export function stageRectFor(viewW: number, viewH: number, insets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 }, offsetX = 0, offsetY = 0) {
+export function stageRectFor(viewW: number, viewH: number, insets: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 }, offsetX = 0, offsetY = 0, mode: ViewportMode = "wide") {
   const availW = Math.max(0, viewW - insets.left - insets.right);
   const availH = Math.max(0, viewH - insets.top - insets.bottom);
-  const { cssW, cssH, logicalW } = stageSizeFor(availW, availH);
+  const { cssW, cssH, logicalW } = stageSizeFor(availW, availH, mode);
   return {
     cssW, cssH, logicalW,
     left: offsetX + insets.left + (availW - cssW) / 2,
@@ -69,4 +73,15 @@ export function stageRectFor(viewW: number, viewH: number, insets: SafeInsets = 
 export function parseInset(v: string | null | undefined): number {
   const n = parseFloat(v ?? "");
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** 登入海報式佈局：闊（≥1000）左右兩欄；窄置中單欄，公告面板改覆蓋式（唔擋表單） */
+export function loginLayout(viewW: number) {
+  if (viewW >= 1000) {
+    const leftW = Math.round(viewW * 0.42) - 72;
+    const panelX = Math.round(viewW * 0.47);
+    return { wide: true, leftX: 48, leftW, panelX, panelW: viewW - panelX - 40, panelY: 84, panelH: 452 };
+  }
+  const leftW = Math.min(440, viewW - 48);
+  return { wide: false, leftX: (viewW - leftW) / 2, leftW, panelX: 24, panelW: viewW - 48, panelY: 420, panelH: 156 };
 }
