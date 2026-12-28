@@ -191,6 +191,7 @@
     "Inventory": [["gold", "int"], ["items", "InvItem[]"]],
     "OfflineState": [["armed", "bool"], ["enabled", "bool"], ["capHours", "int"], ["ratePct", "int"], ["minMinutes", "int"], ["msg", "string"]],
     "OfflineSummary": [["minutes", "int"], ["capped", "bool"], ["floorName", "string"], ["exp", "int"], ["levelUp", "int"],
-      ["gold", "int"], ["items", "string[]"], ["lostItems", "int"], ["petExp", "int"], ["petLevelUp", "int"]]
+      ["gold", "int"], ["items", "string[]"], ["lostItems", "int"], ["petExp", "int"], ["petLevelUp", "int"]],
+    "SpeedUpdate": [["step", "int"], ["battleSpeed", "int"]]
   }
 }

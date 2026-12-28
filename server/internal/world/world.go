@@ -121,6 +121,8 @@ func (e *entity) info() proto.ObjInfo {
 
 type World struct {
 	Name       string // 线路名（大区 + 线路，星球频道的 [星球X] 用）
+	LineID     int    // 線路編號（1 起，cmd/saserver 登記速度管理器時設定；0 = 未登記）
+	speeds     *SpeedManager // 移動／戰鬥速度（所有線共用，speed.go）；nil = 用 Rules 固定值
 	game       *data.Game
 	db         store.Store
 	log        *slog.Logger

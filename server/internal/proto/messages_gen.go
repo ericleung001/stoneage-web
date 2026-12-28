@@ -1329,6 +1329,13 @@ type OfflineSummary struct {
 
 func (*OfflineSummary) MsgType() string { return "OfflineSummary" }
 
+type SpeedUpdate struct {
+	Step        int `json:"step,omitempty"`
+	BattleSpeed int `json:"battleSpeed,omitempty"`
+}
+
+func (*SpeedUpdate) MsgType() string { return "SpeedUpdate" }
+
 // Message 是所有消息共有的接口。
 type Message interface{ MsgType() string }
 

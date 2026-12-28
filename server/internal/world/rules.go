@@ -26,9 +26,9 @@ type Rules struct {
 	BusStep time.Duration
 	// VendorTax 是摆摊卖出时抽的税（百分比；setup.cf STREETVENDORPOINT 的第一项是石币摊位的税率，原版 0）
 	VendorTax int
-	// WalkSpeed 是玩家走路速度的倍数（1 = 原版：服务端两步最少隔 MinStepGap、客户端一格 260 ms）；服务端的步频限制与客户端的步长都按它缩放
+	// WalkSpeed 是玩家走路速度的倍数（1 = 原版、預設 1.5：服务端两步最少隔 MinStepGap、客户端一格 260 ms）；服务端的步频限制与客户端的步长都按它缩放；GM 可逐線調節（speed.go，0.5..3，存 kv）
 	WalkSpeed float64
-	// BattleSpeed 是额外新功能：战斗画面演出的速度倍数（1 = 原版）。只影响客户端的演出（走过去、走回来、动作动画），
+	// BattleSpeed 是额外新功能：战斗画面演出的速度倍数（1 = 原版、預設 1.5）。只影响客户端的演出（走过去、走回来、动作动画），GM 可逐線調節（speed.go）
 	// 经 BattleStart.speed（百分比）送给客户端；回合时限与服务端的结算不受影响
 	BattleSpeed float64
 	// PetDeathLoss 是额外新功能：出战宠物在对敌人的战斗里倒下时扣掉的成长，单位是"升几级的成长"（每项基本状态扣 成长率 × 档次倍率中间值 × 这个数，
@@ -55,7 +55,7 @@ func DefaultRules() Rules {
 	return Rules{ExpRate: 1, ShareExp: true, DropRate: 1, EncounterRate: 1, TurnTime: TurnTime, LevelUpPoints: LevelUpPoints,
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
-		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: 1, BattleSpeed: 1, EnemyGuardRate: 0.5,
+		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: DefaultSpeed, BattleSpeed: DefaultSpeed, EnemyGuardRate: 0.5,
 		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig()}
 }
 

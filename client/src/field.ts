@@ -234,6 +234,8 @@ export class Field {
     this.net = net;
     net.on("Self", (m) => { this.self = new Actor({ id: m.id, kind: "player", name: m.name, sprite: m.sprite, x: 0, y: 0, dir: 0 }); });
     net.on("EnterFloor", (m) => this.enterFloor(m));
+    // GM 逐線調速（/speed）：移動步長即時更新，唔使重登；戰鬥速度下一場 BattleStart.speed 生效
+    net.on("SpeedUpdate", (m) => { if (m.step > 0) setStepMs(m.step); });
     net.on("MapData", (m) => this.mapData(m));
     net.on("NpcList", (m) => { this.npcLists.set(m.floor, m.npcs); this.npcPending.delete(m.floor); });
     net.on("PosCorrect", (m) => { this.corrections++; this.self?.warpTo(m.x, m.y, m.dir); this.target = null; this.waitingWarp = false; });
