@@ -16,6 +16,10 @@ groups:
 log: info                 # 日志等级：debug / info / warn / error
 tlsCert: ""              # 给了证书与私钥（PEM）就用 HTTPS / WSS；对外开放时一定要有，不然账号密码是明文
 tlsKey: ""
+allowInsecure: false      # 对外监听（addr 不是 127.0.0.1）又没有 TLS 时预设拒绝启动；只有前面有反向代理做 TLS、或只在内网跑时才改 true
+trustedProxies: []        # 受信任的反向代理 IP/CIDR，例如 [127.0.0.1] 或 [172.17.0.0/16]：只有对端在里面才看 X-Forwarded-For 取玩家真 IP（限速用）；直连对外就留空
+maxConns: 0               # 同时连线数上限（还没登录的也算），0 用预设 2000
+maxConnsPerIP: 0          # 每个 IP 的同时连线数上限，0 用预设 50（宿舍/公司/CGNAT 共用 IP 的玩家多时可调大）
 maxChars: 2               # 每个账号的角色位（原版 2，最多 8）
 
 # 游戏规则（没写的项目用原版的值；时间以秒为单位）

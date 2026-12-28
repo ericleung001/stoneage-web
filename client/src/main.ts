@@ -3,7 +3,7 @@
 import { Assets } from "./assets.ts";
 import { Sound, setSfx } from "./audio.ts";
 import { MAP_BGM } from "./soundtable.ts";
-import { CLOSE_KICKED, Connection, trafficRates } from "./net.ts";
+import { CLOSE_KICKED, Connection, redactForLog, trafficRates } from "./net.ts";
 import { loadResume, loadToken, saveResume } from "./authtoken.ts";
 import { Field, MIND_KEEP, MOVE, dirTo, type Label } from "./field.ts";
 import { Renderer } from "./renderer.ts";
@@ -20,9 +20,9 @@ import { AiMemory } from "./aismart.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
 const params = new URLSearchParams(location.search);
-const ASSETS = params.get("assets") ?? "/assets/";
-// 连到别的服务端只给调试用（?debug&ws=…）：不然一条带 ?ws= 的网址就能把账号密码送到别人的服务器
-const WS_URL = (params.has("debug") ? params.get("ws") : null) ?? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+// 资源与服务端一律同源：不接受 ?assets= / ?ws= 覆写，不然一条带参数的网址就能把账号密码送到别人的服务器
+const ASSETS = "/assets/";
+const WS_URL = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 
 
 const canvas = document.getElementById("view") as HTMLCanvasElement;
@@ -248,7 +248,7 @@ const app: App = {
   async connect() {
     if (app.net) return app.net;
     const c = new Connection(WS_URL);
-    if (params.has("debug")) c.log = (d, m) => console.debug(d, m);
+    if (params.has("debug")) c.log = (d, m) => console.debug(d, redactForLog(m));
     c.onClose = (reason, code) => {
       if (app.net !== c) return;
       // 在游戏里断线（不是被踢：在别处登录、被 GM 请下线……那种是 1008）而且有这个分页的登录令牌：自动重连回原来的角色

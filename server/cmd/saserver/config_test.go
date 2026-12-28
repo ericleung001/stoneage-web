@@ -25,3 +25,45 @@ func TestRulesPartialOverride(t *testing.T) {
 		t.Error("turnTime 1 秒应该不行")
 	}
 }
+
+// 对外监听没 TLS 要拒绝启动，除非明确写 allowInsecure；本机监听不受影响。
+func TestCheckNetwork(t *testing.T) {
+	for _, c := range []struct {
+		addr  string
+		tls   bool
+		allow bool
+		ok    bool
+	}{
+		{"127.0.0.1:8800", false, false, true},
+		{"[::1]:8800", false, false, true},
+		{"localhost:8800", false, false, true},
+		{"0.0.0.0:8800", false, false, false},
+		{":8800", false, false, false},
+		{"192.168.1.10:8800", false, false, false},
+		{"0.0.0.0:8800", true, false, true},
+		{"0.0.0.0:8800", false, true, true},
+	} {
+		cfg := defaultConfig()
+		cfg.Addr, cfg.AllowInsecure = c.addr, c.allow
+		if c.tls {
+			cfg.TLSCert, cfg.TLSKey = "cert.pem", "key.pem"
+		}
+		if err := cfg.checkNetwork(); (err == nil) != c.ok {
+			t.Errorf("addr=%s tls=%v allowInsecure=%v：err=%v，想要 ok=%v", c.addr, c.tls, c.allow, err, c.ok)
+		}
+	}
+	cfg := defaultConfig()
+	cfg.MaxConns = -1
+	if cfg.checkNetwork() == nil {
+		t.Error("maxConns 负数应该报错")
+	}
+	cfg = defaultConfig()
+	cfg.TrustedProxies = []string{"127.0.0.1", "172.17.0.0/16", "不是IP"}
+	if cfg.checkNetwork() == nil {
+		t.Error("trustedProxies 写错应该报错")
+	}
+	cfg.TrustedProxies = []string{"127.0.0.1", "172.17.0.0/16", "::1"}
+	if err := cfg.checkNetwork(); err != nil {
+		t.Errorf("trustedProxies 写对不应报错：%v", err)
+	}
+}
