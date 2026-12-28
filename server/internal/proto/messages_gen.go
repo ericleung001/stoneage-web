@@ -874,8 +874,9 @@ type BattleJoin struct {
 func (*BattleJoin) MsgType() string { return "BattleJoin" }
 
 type Hello struct {
-	Version    string `json:"version,omitempty"`
-	ServerTime int    `json:"serverTime,omitempty"`
+	Version            string `json:"version,omitempty"`
+	ServerTime         int    `json:"serverTime,omitempty"`
+	RegistrationClosed bool   `json:"registrationClosed,omitempty"`
 }
 
 func (*Hello) MsgType() string { return "Hello" }

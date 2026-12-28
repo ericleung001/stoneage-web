@@ -80,6 +80,9 @@ type Server struct {
 	MaxConnsPerIP int
 	// TrustedProxies 是受信任的反向代理网段（config.yaml trustedProxies）：只有对端在里面才看 X-Forwarded-For
 	TrustedProxies []netip.Prefix
+	// DisableRegistration 关闭新账号注册（config.yaml allowRegistration: false，封测 / 维护用）；
+	// 零值 = 开放（与原版行为一致）。登录、令牌登录、找回密码、GM /setpw 都不受影响
+	DisableRegistration bool
 
 	mu     sync.Mutex
 	online map[int64]*session // 角色 ID → 当前在线的会话（跨线路唯一）
@@ -199,7 +202,7 @@ func (s *session) run(parent context.Context) {
 	s.cancel = cancel
 	defer cancel()
 	go s.writeLoop(ctx)
-	s.Send(&proto.Hello{Version: Version, ServerTime: int(time.Now().Unix())})
+	s.Send(&proto.Hello{Version: Version, ServerTime: int(time.Now().Unix()), RegistrationClosed: s.srv.DisableRegistration})
 
 	tokens, last := float64(msgsPerSecond), time.Now()
 	for {
@@ -345,6 +348,11 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 	st := s.srv.Store
 	switch m := m.(type) {
 	case *proto.Register:
+		if s.srv.DisableRegistration {
+			// 注册关闭时一律回同一句，不看账号格式 / 存在与否，免得被拿来猜账号
+			s.Send(&proto.AuthResult{OK: false, Message: "目前未开放注册"})
+			return
+		}
 		if !accountRe.MatchString(m.Account) || !validPassword(m.Password) || !validSecret(m.Secret) {
 			s.Send(&proto.AuthResult{OK: false, Message: "账号为 3–16 位字母数字下划线，密码 8–64 位、安全码 4–32 位"})
 			return

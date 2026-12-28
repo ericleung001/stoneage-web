@@ -21,6 +21,7 @@ trustedProxies: []        # 受信任的反向代理 IP/CIDR，例如 [127.0.0.1
 maxConns: 0               # 同时连线数上限（还没登录的也算），0 用预设 2000
 maxConnsPerIP: 0          # 每个 IP 的同时连线数上限，0 用预设 50（宿舍/公司/CGNAT 共用 IP 的玩家多时可调大）
 maxChars: 2               # 每个账号的角色位（原版 2，最多 8）
+allowRegistration: true   # 是否开放新账号注册；封测 / 维护时在 config.local.yaml 写 false 关闭（已有账号登录、找回密码不受影响；关闭前先注册好 GM 账号）
 backupDir: ""             # 数据库自动备份目录；空 = db 档旁边的 backups/（相对路径以本文件所在目录为准）
 backupIntervalHours: 0    # 备份间隔（小时）：0 用预设 24，负数停用。开机后、定时、停机前各备一份（VACUUM INTO 快照）
 backupKeep: 0             # 保留几份备份：0 用预设 7

@@ -67,3 +67,17 @@ func TestCheckNetwork(t *testing.T) {
 		t.Errorf("trustedProxies 写对不应报错：%v", err)
 	}
 }
+
+// allowRegistration 预设开放；config.local.yaml 写 false 要盖得掉预设的 true。
+func TestAllowRegistrationDefault(t *testing.T) {
+	cfg := defaultConfig()
+	if !cfg.AllowRegistration {
+		t.Fatal("allowRegistration 预设应该开放")
+	}
+	if err := yaml.Unmarshal([]byte("allowRegistration: false\n"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AllowRegistration {
+		t.Error("allowRegistration: false 应该盖掉预设")
+	}
+}

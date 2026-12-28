@@ -135,7 +135,7 @@
     "Sound": [["x", "int"], ["y", "int"], ["se", "int"]],
     "HelpFlag": [["on", "bool"]],
     "BattleJoin": [["fighters", "BattleFighter[]"]],
-    "Hello": [["version", "string"], ["serverTime", "int"]],
+    "Hello": [["version", "string"], ["serverTime", "int"], ["registrationClosed", "bool"]],
     "PetSkillResult": [["ok", "bool"], ["pet", "int"], ["skill", "int"]],
     "Error": [["code", "string"], ["message", "string"]],
     "AuthResult": [["ok", "bool"], ["message", "string"], ["token", "string"], ["remember", "bool"]],

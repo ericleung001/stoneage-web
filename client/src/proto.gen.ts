@@ -109,7 +109,7 @@ export interface S2CVendorDetail { t: "VendorDetail"; index: number; kind: numbe
 export interface S2CSound { t: "Sound"; x: number; y: number; se: number; }
 export interface S2CHelpFlag { t: "HelpFlag"; on: boolean; }
 export interface S2CBattleJoin { t: "BattleJoin"; fighters: BattleFighter[]; }
-export interface S2CHello { t: "Hello"; version: string; serverTime: number; }
+export interface S2CHello { t: "Hello"; version: string; serverTime: number; registrationClosed: boolean; }
 export interface S2CPetSkillResult { t: "PetSkillResult"; ok: boolean; pet: number; skill: number; }
 export interface S2CError { t: "Error"; code: string; message: string; }
 export interface S2CAuthResult { t: "AuthResult"; ok: boolean; message: string; token: string; remember: boolean; }
@@ -193,7 +193,7 @@ const SCHEMA: Record<string, [string, string][]> = {
   Sound: [["x","i"],["y","i"],["se","i"]],
   HelpFlag: [["on","b"]],
   BattleJoin: [["fighters","A:BattleFighter"]],
-  Hello: [["version","s"],["serverTime","i"]],
+  Hello: [["version","s"],["serverTime","i"],["registrationClosed","b"]],
   PetSkillResult: [["ok","b"],["pet","i"],["skill","i"]],
   Error: [["code","s"],["message","s"]],
   AuthResult: [["ok","b"],["message","s"],["token","s"],["remember","b"]],

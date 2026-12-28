@@ -244,7 +244,7 @@ function drawNpcWindow(win: S2CNpcWindow, lines: string[]) {
 
 const app: App = {
   ui, canvas, net: null,
-  groups: [] as ServerGroup[], lineName: "", lineId: 0, chars: [] as CharSummary[], maxChars: 2,
+  groups: [] as ServerGroup[], lineName: "", lineId: 0, chars: [] as CharSummary[], maxChars: 2, registrationClosed: false,
   async connect() {
     if (app.net) return app.net;
     const c = new Connection(WS_URL);
@@ -420,6 +420,7 @@ const app: App = {
     });
     const hello = await c.once("Hello");
     serverTimeAt = { server: hello.serverTime, local: performance.now() };
+    app.registrationClosed = !!hello.registrationClosed; // 旧服务端没这个栏位 = 注册开放
     app.net = c;
     return c;
   },
