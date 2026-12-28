@@ -1,10 +1,13 @@
 // 立即模式界面，对应原客户端的 StockDispBuffer / StockFontBuffer / MakeHitBox / HitDispNo：
 // 每帧重新登记要画的图和文字；鼠标命中按"上一帧最上层的那个"判定（原版也是用上一帧的 HitDispNo）。
-// 坐标为 800×600 逻辑像素。原版 640×480 坐标的界面用 OFFSET_640 平移到画面中央。
+// 坐标为逻辑像素：高固定 600、闊自適應 800..1280（viewport.ts 真闊螢幕）。
+// 原版 800 座標嘅 UI 經 originX 偏移置中；貼邊元素將 originX 設 0 再用 rightX() 錨邊。
 
 import type { Assets } from "./assets.ts";
 import { display } from "./i18n.ts";
 import type { Quad } from "./renderer.ts";
+import { VIEW_H, VIEW_W, coverRect, stageSizeFor, viewOx } from "./viewport.ts";
+export { VIEW_H, VIEW_W, logicalWidthFor, stageSizeFor, viewOx } from "./viewport.ts";
 
 export const OFFSET_640: [number, number] = [80, 60];
 
@@ -41,7 +44,7 @@ export class Mouse {
     // 桌面滑鼠行為不變；多點觸控只認第一個落在畫布上的指標，搖桿那隻手指由 touch.ts 自己處理
     let activePointer = -1;
     const pos = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect(); // 画布的像素数跟着显示大小变（fitView），滑鼠要换算成 800×600 的逻辑座标
+      const r = canvas.getBoundingClientRect(); // 画布的像素数跟着显示大小变（fitView），滑鼠要换算成邏輯座标（闊自適應）
       [this.x, this.y] = logicalPoint(e.clientX, e.clientY, r);
     };
     canvas.addEventListener("pointermove", (e) => {
@@ -81,6 +84,9 @@ export class Ui {
   clickSound = false;
   private interactive = new Set<string>();
   bottomLineY = 580;    // 游戏画面里任务栏常驻在最下方，说明文字要往上挪
+  originX = 0;          // 800 座標 UI 置中偏移（每幀 begin 重設做 viewOx()）；貼邊區段設 0
+  /** 暫時切換 originX 畫一段貼邊 UI，畫完還原 */
+  withOrigin<T>(ox: number, fn: () => T): T { const prev = this.originX; this.originX = ox; try { return fn(); } finally { this.originX = prev; } }
   debug = new URLSearchParams(location.search).has("hits"); // ?hits：画出所有热区，调布局用
   readonly assets: Assets;
   readonly mouse: Mouse;
@@ -96,6 +102,7 @@ export class Ui {
     this.clickHot = this.mouse.clicked ? this.hot : "";
     this.quads = []; this.texts = []; this.boxes = []; this.hits = []; this.pics = [];
     this.bottomLine = "";
+    this.originX = viewOx();
     this.clickSound = false;
     this.interactive.clear();
   }
@@ -111,9 +118,9 @@ export class Ui {
   /** 帧末：算出鼠标下最上层的元素，供下一帧判定悬停与点击 */
   end() {
     this.hot = this.hitAt(this.mouse.x, this.mouse.y);
-    if (this.bottomLine) this.text(8, this.bottomLineY, this.bottomLine, FONT.WHITE); // text() 會按語言轉繁
+    if (this.bottomLine) this.withOrigin(0, () => this.text(8, this.bottomLineY, this.bottomLine, FONT.WHITE)); // text() 會按語言轉繁
     this.bottomLineY = 580;
-    if (this.debug) for (const h of this.hits) if (h.id !== "modal-block") this.box(h.x1, h.y1, h.x2, h.y2, "#ff00ff", false);
+    if (this.debug) this.withOrigin(0, () => { for (const h of this.hits) if (h.id !== "modal-block") this.box(h.x1, h.y1, h.x2, h.y2, "#ff00ff", false); });
     this.mouse.clicked = false;
     this.mouse.rightClicked = false;
   }
@@ -138,16 +145,29 @@ export class Ui {
     const e = this.assets.image(idx);
     if (!e || e.page < 0) return false;
     const tex = this.assets.page(e.set, e.page);
-    const qx = Math.round(x + e.ox), qy = Math.round(y + e.oy);
+    const qx = Math.round(x + this.originX + e.ox), qy = Math.round(y + e.oy);
     if (tex) this.quads.push({ tex, x: qx, y: qy, u: e.x, v: e.y, w: e.w, h: e.h });
     if (id) {
       this.hits.push({ id, x1: qx, y1: qy, x2: qx + e.w, y2: qy + e.h });
       if (highlight) this.interactive.add(id);
       const on = this.hovered(id);
-      if (on && highlight) this.box(qx - 2, qy - 2, qx + e.w + 2, qy + e.h + 2, boxColor(), false);
+      if (on && highlight) this.withOrigin(0, () => this.box(qx - 2, qy - 2, qx + e.w + 2, qy + e.h + 2, boxColor(), false));
       return on;
     }
     return false;
+  }
+
+  /** 背景圖 cover 填滿成個視口（唔變形、裁溢出）：登入/選角背景用，座標唔經 originX */
+  coverImage(num: number) {
+    const idx = num >= 1000000 ? num : this.assets.tile(num);
+    if (idx === undefined) return;
+    const e = this.assets.image(idx);
+    if (!e || e.page < 0) return;
+    const tex = this.assets.page(e.set, e.page);
+    if (!tex) return;
+    // 圖嘅錨點偏移令原圖喺 (400,300) 置中；cover 以圖本身尺寸計，偏移按比例縮放
+    const [x, y, w, h] = coverRect(e.w, e.h);
+    this.quads.push({ tex, x, y, u: e.x, v: e.y, w: e.w, h: e.h, dw: w, dh: h });
   }
 
   /** 原版的按钮：图本身就是热区，按下时可换一张"按下"图 */
@@ -159,10 +179,11 @@ export class Ui {
 
   /** MakeHitBox：矩形热区，悬停时画原版的闪烁框 */
   hitBox(x1: number, y1: number, x2: number, y2: number, id: string, highlight = true): boolean {
+    x1 += this.originX; x2 += this.originX;
     this.hits.push({ id, x1, y1, x2, y2 });
     if (highlight) this.interactive.add(id);
     const on = this.hovered(id);
-    if (on && highlight) this.box(x1, y1, x2, y2, boxColor(), false);
+    if (on && highlight) this.withOrigin(0, () => this.box(x1, y1, x2, y2, boxColor(), false));
     return on;
   }
 
@@ -174,20 +195,20 @@ export class Ui {
 
   textRaw(x: number, y: number, text: string, color: string, id?: string, size = FONT_SIZE): boolean {
     if (id) {
-      let x1 = x, w = measure(text, size);
+      let x1 = x + this.originX, w = measure(text, size);
       if (text.startsWith(" ") || text.endsWith(" ")) {
         // 前后补了空格的字串，drawOverlay 把字放在宋体等宽时那段字的中点；框也以那里为中心、宽是整串的等宽宽度
         // （黑体的空格窄，用 measure 量会让框偏到字的左边）
         const lead = text.length - text.trimStart().length;
-        const cx = x + (lead * 7 + monoWidth(text.trim()) / 2) * size / 14;
+        const cx = x + this.originX + (lead * 7 + monoWidth(text.trim()) / 2) * size / 14;
         w = monoWidth(text) * size / 14;
         x1 = Math.round(cx - w / 2);
       }
       this.hits.push({ id, x1: x1 - 2, y1: y - 2, x2: x1 + w + 2, y2: y + size + 2 });
       this.interactive.add(id);
-      if (this.hovered(id)) this.box(x1 - 3, y - 4, x1 + w + 2, y + size + 4, boxColor(), false);
+      if (this.hovered(id)) this.withOrigin(0, () => this.box(x1 - 3, y - 4, x1 + w + 2, y + size + 4, boxColor(), false));
     }
-    this.texts.push({ x, y, text, color, size });
+    this.texts.push({ x: x + this.originX, y, text, color, size });
     return id ? this.clicked(id) : false;
   }
 
@@ -207,10 +228,10 @@ export class Ui {
     return this.textRaw(x, y, text, color, id);
   }
 
-  pic(canvas: HTMLCanvasElement, x: number, y: number) { this.pics.push({ canvas, x, y }); }
+  pic(canvas: HTMLCanvasElement, x: number, y: number) { this.pics.push({ canvas, x: x + this.originX, y }); }
 
   box(x1: number, y1: number, x2: number, y2: number, color: string, fill: boolean) {
-    this.boxes.push({ x1, y1, x2, y2, color, fill });
+    this.boxes.push({ x1: x1 + this.originX, y1, x2: x2 + this.originX, y2, color, fill });
   }
 
   /** MakeWindowDisp：原版九宫格窗口（CG_WND_G_0 = 26001 起 9 张 64×48），sizeX × sizeY 格 */
@@ -221,7 +242,7 @@ export class Ui {
       const col = i === 0 ? 0 : i === sizeX - 1 ? 2 : 1;
       this.image(base + row + col, x + 32 + i * 64, y + 24 + j * 48);
     }
-    if (id) this.hits.push({ id, x1: x, y1: y, x2: x + sizeX * 64, y2: y + sizeY * 48 });
+    if (id) this.hits.push({ id, x1: x + this.originX, y1: y, x2: x + this.originX + sizeX * 64, y2: y + sizeY * 48 });
   }
 }
 
@@ -262,17 +283,17 @@ function trackDeviceSize(canvas: HTMLCanvasElement, maxW: number, maxH: number):
   return deviceSize.get(canvas)!;
 }
 
-/** WebGL 画布：场景在 Renderer 里按 800×600 画，再放大到这个大小 */
+/** WebGL 画布：場景喺 Renderer 按邏輯尺寸（闊自適應 × 600）畫，再放大到呢個大小 */
 export function fitView(canvas: HTMLCanvasElement) {
   const [w, h] = trackDeviceSize(canvas, 4096, 3072);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
 
-/** 2D 覆盖层：字与方框按实际像素画（800×600 的字被拉大后，字和 1 像素的黑色阴影会糊成重影），逻辑座标仍是 800×600 */
+/** 2D 覆盖层：字与方框按实际像素画，邏輯座標高 600、闊自適應（viewport.ts） */
 export function fitOverlay(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   const [w, h] = trackDeviceSize(canvas, 4096, 3072);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  ctx.setTransform(canvas.width / 800, 0, 0, canvas.height / 600, 0, 0);
+  ctx.setTransform(canvas.width / VIEW_W, 0, 0, canvas.height / VIEW_H, 0, 0);
 }
 
 /** 把界面的文字与方框画到 2D 覆盖层。原版是字右下错开 1 像素的黑影；放大后错开的黑影在浅色背景上看起来像重影，
@@ -309,7 +330,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, ui: Ui) {
 }
 
 /**
- * 叠在画布上的 HTML 输入框（中文输入法要靠真实的输入框），位置用 800×600 逻辑坐标给出，随画布缩放。
+ * 疊喺畫布上嘅 HTML 輸入框（中文輸入法要靠真實輸入框），位置用邏輯座標（預設 800 座標置中，anchored 係貼邊真座標）。
  */
 export class InputBox {
   static live = new Set<InputBox>();
@@ -319,10 +340,12 @@ export class InputBox {
   readonly el: HTMLInputElement;
   private canvas: HTMLCanvasElement;
   private rect: [number, number, number, number];
+  private anchored: boolean; // true = 座標已係貼邊真座標（聊天輸入行）；false = 800 座標，跟 UI 置中偏移
 
-  constructor(canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number, opts: { password?: boolean; maxLength?: number } = {}) {
+  constructor(canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number, opts: { password?: boolean; maxLength?: number; anchored?: boolean } = {}) {
     this.canvas = canvas;
     this.rect = [x, y, w, h];
+    this.anchored = !!opts.anchored;
     const el = document.createElement("input");
     el.type = opts.password ? "password" : "text";
     if (opts.maxLength) el.maxLength = opts.maxLength;
@@ -340,8 +363,9 @@ export class InputBox {
 
   layout() {
     const r = this.canvas.getBoundingClientRect(), p = this.canvas.parentElement!.getBoundingClientRect();
-    const k = r.width / 800; // 逻辑座标 → CSS 像素
-    const [x, y, w, h] = this.rect;
+    const k = r.width / VIEW_W; // 邏輯座標 → CSS 像素
+    const [rx, y, w, h] = this.rect;
+    const x = rx + (this.anchored ? 0 : viewOx());
     Object.assign(this.el.style, {
       left: `${r.left - p.left + x * k}px`, top: `${r.top - p.top + y * k}px`,
       width: `${w * k}px`, height: `${h * k}px`, fontSize: `${FONT_SIZE * k}px`,
@@ -367,14 +391,13 @@ export function wrapBytes(text: string, max: number): string[] {
   return out;
 }
 
-/** 螢幕座標 → 800×600 邏輯座標（畫布 CSS 大小任何比例/DPR 都啱；letterbox 黑邊喺畫布之外，唔會入到呢度） */
+/** 螢幕座標 → 邏輯座標（闊自適應 800..1280 × 600；畫布 CSS 大小任何比例/DPR 都啱） */
 export function logicalPoint(clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }): [number, number] {
-  return [(clientX - rect.left) * (800 / rect.width), (clientY - rect.top) * (600 / rect.height)];
+  return [(clientX - rect.left) * (VIEW_W / rect.width), (clientY - rect.top) * (VIEW_H / rect.height)];
 }
 
-/** 視窗入面 4:3 舞台嘅 CSS 大小（index.html .stage 嘅 min() 規則嘅 JS 版，俾測試同將來用）：
- * 闊螢幕左右留邊、高螢幕上下留邊，永遠唔拉伸變形。 */
+/** 視窗入面舞台嘅 CSS 大小：邏輯闊跟比例擴闊（封頂 1280），舞台填滿闊螢幕、永遠唔拉伸 */
 export function stageSize(viewW: number, viewH: number): [number, number] {
-  const w = Math.min(viewW, viewH * 4 / 3);
-  return [w, w * 3 / 4];
+  const { cssW, cssH } = stageSizeFor(viewW, viewH);
+  return [cssW, cssH];
 }

@@ -5,6 +5,7 @@
 // 窗口座标照原版 800×600（_NEW_RESOMODE）。
 
 import { FONT, Ui, measure } from "./ui.ts";
+import { VIEW_W } from "./viewport.ts";
 import type { PetInfo, S2CNpcWindow } from "./proto.gen.ts";
 
 const CG = {
@@ -101,7 +102,7 @@ export class PetSkillShop {
   /** 画一帧；选完时用 send 送出回传的资料，关掉窗口时 win 变成 null */
   draw(ui: Ui, esc: boolean, gold: number, pets: PetInfo[], send: (data: string) => void) {
     if (!this.win) return;
-    ui.hitBox(0, 0, 800, 600, "modal-block", false);
+    ui.withOrigin(0, () => ui.hitBox(0, 0, VIEW_W, 600, "modal-block", false));
     if (esc) { this.close(); return; }
     switch (this.step) {
       case "list": this.drawList(ui, gold); break;

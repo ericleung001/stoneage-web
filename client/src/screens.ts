@@ -11,6 +11,7 @@ import type { Connection } from "./net.ts";
 import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
+import { VIEW_W } from "./viewport.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -182,7 +183,7 @@ export class LoginScreen implements Screen {
 
   frame() {
     const ui = this.app.ui;
-    ui.image(CG.ID_PASS, 400, 300);
+    ui.coverImage(CG.ID_PASS); // 背景 cover 填滿闊螢幕唔變形，面板置中
     this.langSelector();
     if (this.status) {
       ui.text(502 - measure(this.status) / 2, 194, this.status, FONT.YELLOW);
@@ -256,8 +257,8 @@ export class LoginScreen implements Screen {
 
   private dialogFrame() {
     const ui = this.app.ui, kind = this.dialog!, x = LoginScreen.DLG_X, y = LoginScreen.DLG_Y;
-    ui.hitBox(0, 0, 800, 600, "dlg-block", false); // 挡住后面登录页的点击
-    ui.box(0, 0, 800, 600, "rgba(0,0,0,0.45)", true);
+    ui.withOrigin(0, () => ui.hitBox(0, 0, VIEW_W, 600, "dlg-block", false)); // 擋住後面登入頁點擊（成個視口）
+    ui.withOrigin(0, () => ui.box(0, 0, VIEW_W, 600, "rgba(0,0,0,0.45)", true));
     if (this.msgOpen) return; // 提示窗（main.ts 的 modal）画在最上面，这时对话框不画
     ui.window(x, y, 6, 5, "login-dlg");
     ui.box(x + 22, y + 10, x + 362, y + 230, "rgba(0,0,0,0.55)", true);
@@ -361,7 +362,7 @@ export class LineScreen implements Screen {
 
   frame() {
     const ui = this.app.ui, groups = this.app.groups;
-    ui.image(CG.TITLE, 400, 300);
+    ui.coverImage(CG.TITLE);
     const items = this.group < 0 ? groups.map((g) => g.name) : groups[this.group].lines.map((l) => l.name);
     const counts = this.group < 0 ? [] : groups[this.group].lines.map((l) => l.online);
     const rows = (items.length >> 2) + 1;
@@ -430,7 +431,7 @@ export class CharSelectScreen implements Screen {
 
   frame() {
     const ui = this.app.ui, ix = OX, iy = OY;
-    ui.image(CG.CHR_SEL_BG, 400, 300);
+    ui.coverImage(CG.CHR_SEL_BG);
     const pages = Math.max(1, Math.ceil(Math.max(this.app.maxChars, this.app.chars.length) / 2));
     charPage = Math.min(charPage, pages - 1);
     if (pages > 1) {
@@ -499,7 +500,7 @@ export class MakeSelectScreen implements Screen {
 
   frame(now: number) {
     const ui = this.app.ui, st = this.state;
-    ui.image(CG.CHR_MAKE_SEL_BG, 400, 300);
+    ui.coverImage(CG.CHR_MAKE_SEL_BG);
     for (let i = 0; i < 12; i++) {
       const [x, y] = SEL_POS[i], [hx, hy, hw, hh] = SEL_HIT[i], a = this.actors[i];
       a.sprite = SEL_SPRITES[i] + st.color[i] * 5;
@@ -575,7 +576,7 @@ export class MakeEditScreen implements Screen {
   frame() {
     const ui = this.app.ui, st = this.st, body = this.make.body;
     const P = (x: number, y: number): [number, number] => [x + OX, y + OY];
-    ui.image(CG.CHR_MAKE_BG, 400, 300);
+    ui.coverImage(CG.CHR_MAKE_BG);
     ui.image(body === 0 || body === 6 ? CG.CHR_MAKE_NOSE_SEL : CG.CHR_MAKE_EYE_SEL, ...P(320, 240));
     ui.image(this.face, ...P(93, 172));
     // 长相：第 0 行眼睛（豆丁两种为鼻子），第 1 行嘴巴，各 0..4 循环
@@ -653,7 +654,7 @@ export class HomeTownScreen implements Screen {
 
   frame() {
     const ui = this.app.ui;
-    ui.image(CG.CHR_MAKE_SEL2_BG, 400, 300);
+    ui.coverImage(CG.CHR_MAKE_SEL2_BG);
     let hot = -1;
     for (let i = 0; i < 4; i++) {
       // 四个村名图都以画面中心为锚点，本身就是热区

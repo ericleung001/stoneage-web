@@ -9,12 +9,13 @@
 // 这里画固定的 CG_FIELD_MENU_RIGHT_BACK 26121；摆摊与任务查询的窗口自己画（vendor.ts、quests.ts）。
 
 import { FONT, boxColor, type Ui } from "./ui.ts";
+import { VIEW_W, viewOx } from "./viewport.ts";
 
 const CG = {
   LEFT: 28553, MENU: 26101, CARD: 26103, PARTY: 26105, TRADE: 26234, FAMILY: 26237, VENDOR: 35227, MAIL_LAMP: 26107,
   RIGHT: 26260, RIGHT_BACK: 26121, JOIN: 26111, DUEL: 26113, ACT: 26115, HELP: 26248, CLOSE: 26042,
 };
-const RX = 504 + 160;
+const rx = () => VIEW_W - 136; // 右上按鈕組貼右邊（800 時代 RX=664，組寬約 136）
 const PUSH_WAIT = 500;
 
 // FS 的位元（PC_ETCFLAG_*）
@@ -72,7 +73,8 @@ export class FieldPanel {
     if (this.pendingFs && performance.now() - this.pushAt >= PUSH_WAIT) { this.pendingFs = false; this.pushAt = performance.now(); this.host.setEtc(this.host.etc()); }
     if (this.etcOpen) this.etcWindow(rects);
     if (this.host.hidden() || this.etcOpen) return;
-    const ui = this.host.ui, h = this.host;
+    const ui = this.host.ui, h = this.host, RX = rx();
+    ui.originX = 0; // 頂欄貼邊真座標：左組貼左、右組貼右
     // 原版画在 (148, 27)，但这套资源的 28553 锚点偏了 17 像素（左边出画面、底图上的 Mail Call 字和新邮件灯 26107 错开），右移对齐
     ui.image(CG.LEFT, 148 + 17, 27);
     rects.push([0, 0, 328, 54]);
@@ -123,8 +125,9 @@ export class FieldPanel {
   /** 游戏设定（etcSwitch）：MakeWindowDisp(16, 16, 3, 5)，每行 (x + 20, y + 26 + 30i)，值在 x + 105，关闭钮在 (x + 96, 216) */
   private etcWindow(rects: [number, number, number, number][]) {
     const ui = this.host.ui, x = 16, y = 16;
+    ui.originX = viewOx(); // 設定窗口跟 800 置中座標（同其他選單窗口一致）
     ui.window(x, y, 3, 5, "etc-wnd");
-    rects.push([x, y, x + 192, y + 240]);
+    rects.push([x + viewOx(), y, x + viewOx() + 192, y + 240]); // rects 用真座標俾 covered()
     const rows: [string, number, string][] = this.channelPage
       ? [["密语频道", ETC.TELL, ""], ["家族频道", ETC.FM, ""], ["对话储存", ETC.SAVE, ""], ["世界频道", ETC.WORLD, ""], ["星球频道", ETC.ALL_SERV, ""]]
       : [["组    队：", ETC.PARTY, "设定是否接受其他人加入你的队伍。"], ["决    斗：", ETC.DUEL, "设定是否接受其他人的挑战。"],

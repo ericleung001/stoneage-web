@@ -7,6 +7,7 @@
 // 声望照 _NEW_MANOR_LAW 的客户端：有声望价的道具显示"声望Ｆ 价钱Ｓ"，声望不够标灰。
 
 import { FONT, Ui, measure } from "./ui.ts";
+import { VIEW_W } from "./viewport.ts";
 import type { S2CShopWindow, ShopItem } from "./proto.gen.ts";
 
 const CG = {
@@ -73,7 +74,7 @@ export class Shop {
   draw(ui: Ui, esc: boolean) {
     const m = this.win;
     if (!m) return;
-    ui.hitBox(0, 0, 800, 600, "modal-block", false);
+    ui.withOrigin(0, () => ui.hitBox(0, 0, VIEW_W, 600, "modal-block", false));
     if (esc) { this.close(); return; }
     switch (this.step) {
       case "menu": this.drawMenu(ui, m); break;

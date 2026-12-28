@@ -4,8 +4,10 @@
 // main.ts 的 fitView）用"锐利的双线性"放大到画布：像素内部不插值、只在相邻像素的交界处用一个屏幕像素过渡，
 // 非整数倍放大时既不糊也没有宽窄不一的像素；缩小时退化成双线性（近似面积平均），比浏览器把 800×600 的画布拉伸要清楚。
 
+import { VIEW_H, VIEW_W } from "./viewport.ts";
+
 export interface Texture { tex: WebGLTexture; indexed: boolean; w: number; h: number; }
-export interface Quad { tex: Texture; x: number; y: number; u: number; v: number; w: number; h: number; }
+export interface Quad { tex: Texture; x: number; y: number; u: number; v: number; w: number; h: number; dw?: number; dh?: number; } // dw/dh：繪製尺寸（背景 cover 縮放），缺省 = w/h
 
 const VS = `#version 300 es
 in vec2 aPos; in vec2 aUv; out vec2 vUv; uniform vec2 uView;
@@ -22,7 +24,7 @@ const FS_RGBA = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uPage;
 void main(){ vec4 c = texelFetch(uPage, ivec2(vUv), 0); if (c.a == 0.) discard; o = c; }`;
 
-const SCENE_W = 800, SCENE_H = 600; // 逻辑分辨率（界面座标）
+const SCENE_H = VIEW_H; // 邏輯高固定 600；闊自適應 800..1280（viewport.ts）
 const VS_BLIT = `#version 300 es
 in vec2 aPos; out vec2 vUv;
 void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0., 1.); }`;
@@ -51,7 +53,8 @@ export class Renderer {
   private verts = new Float32Array(4096 * FLOATS_PER_QUAD); // 不够时加倍
   private vboSize = 0;
   private palette: Texture | null = null;
-  private fbo: WebGLFramebuffer;      // 800×600 的离屏场景
+  private fbo: WebGLFramebuffer;      // 離屏場景（闊跟 VIEW_W，resize 時重建紋理）
+  private sceneW = 0;
   private scene: WebGLTexture;
   private blit: { p: WebGLProgram; vao: WebGLVertexArrayObject; uTex: WebGLUniformLocation | null; uSize: WebGLUniformLocation | null; uSmooth: WebGLUniformLocation | null };
   smooth = true; // 平滑縮放（預設開）：背景/地圖放大時插值；關掉係原本嘅銳利像素模式（設定入面可切換）
@@ -74,7 +77,8 @@ export class Renderer {
     // 离屏场景：RGBA8、双线性（锐利放大的着色器靠它在交界处插值）、边缘夹住；WebGL2 的非 2 次幂纹理也能做 mipmap
     this.scene = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, SCENE_W, SCENE_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Math.round(VIEW_W), SCENE_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    this.sceneW = Math.round(VIEW_W);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); // 缩小时 present 换成 mipmap 的三线性（不会丢像素）
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -160,9 +164,14 @@ export class Renderer {
    * 每批只换纹理、画缓冲里的那一段。
    */
   draw(quads: Quad[], clear: [number, number, number]) {
-    const gl = this.gl, W = SCENE_W, H = SCENE_H;
+    const gl = this.gl, W = VIEW_W, H = SCENE_H;
+    if (Math.round(W) !== this.sceneW) { // 視口闊度變咗（resize/轉向）：離屏紋理跟住改尺寸
+      this.sceneW = Math.round(W);
+      gl.bindTexture(gl.TEXTURE_2D, this.scene);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Math.round(W), H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, W, H);
+    gl.viewport(0, 0, Math.round(W), H);
     gl.clearColor(clear[0], clear[1], clear[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.drawCalls = 0;
@@ -180,13 +189,13 @@ export class Renderer {
     gl.bindVertexArray(this.blit.vao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
-    const shrink = gl.canvas.width < SCENE_W || gl.canvas.height < SCENE_H;
+    const shrink = gl.canvas.width < VIEW_W || gl.canvas.height < SCENE_H;
     // 平滑模式放大都要 mipmap 先唔會閃（texture() 會按導數揀 mip 層）；銳利模式只有縮小時先做
     if (shrink || this.smooth) gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, shrink || this.smooth ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.uniform1f(this.blit.uSmooth, this.smooth ? 1 : 0);
     gl.uniform1i(this.blit.uTex, 0);
-    gl.uniform2f(this.blit.uSize, SCENE_W, SCENE_H);
+    gl.uniform2f(this.blit.uSize, VIEW_W, SCENE_H);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(null);
     gl.enable(gl.BLEND);
@@ -203,7 +212,7 @@ export class Renderer {
     const v = this.verts;
     let o = 0;
     for (const q of quads) {
-      const x0 = q.x, y0 = q.y, x1 = q.x + q.w, y1 = q.y + q.h, u0 = q.u, v0 = q.v, u1 = q.u + q.w, v1 = q.v + q.h;
+      const x0 = q.x, y0 = q.y, x1 = q.x + (q.dw ?? q.w), y1 = q.y + (q.dh ?? q.h), u0 = q.u, v0 = q.v, u1 = q.u + q.w, v1 = q.v + q.h;
       v[o] = x0; v[o + 1] = y0; v[o + 2] = u0; v[o + 3] = v0;
       v[o + 4] = x1; v[o + 5] = y0; v[o + 6] = u1; v[o + 7] = v0;
       v[o + 8] = x0; v[o + 9] = y1; v[o + 10] = u0; v[o + 11] = v1;

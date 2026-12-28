@@ -10,6 +10,7 @@ import { Renderer } from "./renderer.ts";
 import { LineScreen, CharSelectScreen, LoginScreen, type App, type Screen, CG } from "./screens.ts";
 import { FONT, FONT_FAMILY, FONT_SIZE, InputBox, Mouse, Ui, drawOverlay, fitOverlay, fitView, measure } from "./ui.ts";
 import { display } from "./i18n.ts";
+import { VIEW_W, rightX, setViewWidth, stageSizeFor, viewOx } from "./viewport.ts";
 import { FONT_PAL, Menus, saveSettings, settings } from "./menus.ts";
 import { ACTION_KEYS } from "./actions.ts";
 import { ETC, FieldPanel } from "./fieldpanel.ts";
@@ -47,6 +48,18 @@ function battleBgm(boss: boolean, floor: number, fieldBgm: number): number {
   if (boss) return floor === 8519 ? 14 : eden ? 13 : 6;
   return eden ? 12 : 5;
 }
+/** 真闊螢幕舞台佈局：邏輯闊跟窗口比例（800..1280 封頂），舞台 CSS 尺寸填滿窗口唔拉伸；每幀行，resize/轉向即時生效 */
+const stage = canvas.parentElement!;
+function layoutStage() {
+  const vv = visualViewport;
+  const { cssW, cssH, logicalW } = stageSizeFor(vv?.width ?? innerWidth, vv?.height ?? innerHeight);
+  setViewWidth(logicalW);
+  stage.style.width = `${cssW}px`;
+  stage.style.height = `${cssH}px`;
+  stage.style.aspectRatio = "auto";
+}
+layoutStage();
+
 const mouse = new Mouse();
 mouse.attach(canvas);
 const ui = new Ui(assets, mouse);
@@ -125,7 +138,7 @@ function drawModal() {
   // 输入框是 DOM 元素：窗口关掉（或换成别的窗口）就拿掉
   if (npcInput && !(modal?.kind === "npc" && (modal.win.kind === "wideinput" || modal.win.kind === "input"))) { npcInput.remove(); npcInput = null; }
   if (!modal) return;
-  ui.hitBox(0, 0, 800, 600, "modal-block", false); // 挡住下面画面的点击
+  ui.withOrigin(0, () => ui.hitBox(0, 0, VIEW_W, 600, "modal-block", false)); // 擋住下面畫面嘅點擊（成個視口）
   if (modal.kind === "msg") {
     const width = Math.max(...modal.lines.map((l) => measure(l)), measure("ＯＫ"));
     const w = Math.floor(width / 64) + 2, h = Math.max(2, Math.ceil((modal.lines.length * 30 + 40) / 48));
@@ -702,7 +715,7 @@ class FieldScreen implements Screen {
 
   /** 打开画面下方的聊天输入行，text 是预先填进去的字（密语的 "/tell 名字 "） */
   private openChatInput(text = "") {
-    this.input = new InputBox(canvas, 70, 554, 600, 16, { maxLength: 120 });
+    this.input = new InputBox(canvas, 70, 554, 600, 16, { maxLength: 120, anchored: true }); // 貼左邊，唔跟 800 置中偏移
     this.input.el.style.color = FONT_PAL[settings.chatColor];
     if (text) this.input.el.value = text;
     let histNo = -1; // chat.cpp：↑↓ 翻输入历史（64 条），↓ 到底清空
@@ -786,9 +799,12 @@ class FieldScreen implements Screen {
 
   private chatWnd = false; private chatWndScroll = 0; // 完整聊天记录窗口：往前翻了几行
   /** 完整的聊天记录：(60, 40)..(740, 530) 的半透明窗口，最近 200 行，滚轮或右边的 ▲▼ 翻，Esc 或 ✕ 关 */
+  private chatRect: [number, number, number, number] | null = null;
+  private panelRects: [number, number, number, number][] = [];
   private chatWindow() {
-    const x1 = 60, y1 = 40, x2 = 740, y2 = 530, rows = 26, lh = 17;
-    this.menus.rects.push([x1, y1, x2, y2]);
+    const x1 = viewOx() + 60, y1 = 40, x2 = viewOx() + 740, y2 = 530, rows = 26, lh = 17;
+    this.chatRect = [x1, y1, x2, y2];
+    ui.originX = 0; // 座標已係擴闊後真座標
     ui.box(x1, y1, x2, y2, "rgba(0,0,0,0.82)", true);
     ui.box(x1, y1, x2, y2, "#c8a060", false);
     ui.hitBox(x1, y1, x2, y2, "chatwnd-bg", false); // 挡住下面的点击
@@ -861,7 +877,7 @@ class FieldScreen implements Screen {
 
     // 鼠标操作（原版 map.cpp moveProc / drawGrid / turnAround）
     const onField = mouse.x >= 0 && !modal && !ui.overUi() && f.self !== null && !battle;
-    const grid = onField ? f.screenToGrid(mouse.x, mouse.y, 400, 324) : null;
+    const grid = onField ? f.screenToGrid(mouse.x, mouse.y, VIEW_W / 2, 324) : null;
     // 按住左键 1 秒（MOVE_MODE_CHANGE_TIME）进入跟随模式：每 250ms 朝光标所在格重新走，再点一下退出
     if (mouse.down && onField && now - mouse.downAt >= 1000) this.moveMode = true;
     if (this.moveMode) {
@@ -914,37 +930,42 @@ class FieldScreen implements Screen {
     f.update(now);
     updatePalette(now, f.palette);
     const labels: Label[] = [];
-    ui.quads.push(...f.build(now, 800, 600, labels));
+    ui.quads.push(...f.build(now, VIEW_W, 600, labels));
     // 格子光标（CG_GRID_CURSOR，DISP_PRIO_GRID：画在地图和角色之上）；跟随模式下不显示
-    if (grid && !this.moveMode) { const [gx, gy] = f.gridToScreen(grid[0], grid[1], now, 400, 324); ui.image(CG.GRID_CURSOR, gx, gy); }
+    if (grid && !this.moveMode) { const [gx, gy] = f.gridToScreen(grid[0], grid[1], now, VIEW_W / 2, 324); ui.image(CG.GRID_CURSOR, gx - viewOx(), gy); } // grid 座標已擴闊，image 會加 originX 要扣返
     // 名字的范围（画在 (x, y − 14) 置中）碰到窗口就不画，免得一半压在窗口边上
     const covered = (l: Label) => {
       const w = measure(l.text) / 2, top = l.bubble ? l.y - 70 : l.y - 14;
-      return this.menus.rects.some(([x1, y1, x2, y2]) => l.x + w > x1 && l.x - w < x2 && l.y > y1 && top < y2);
+      const ox = viewOx(); // menus rects 係 800 座標要偏移；panel/chat rects 已係真座標
+      return this.menus.rects.some(([x1, y1, x2, y2]) => l.x + w > x1 + ox && l.x - w < x2 + ox && l.y > y1 && top < y2)
+        || this.panelRects.some(([x1, y1, x2, y2]) => l.x + w > x1 && l.x - w < x2 && l.y > y1 && top < y2)
+        || (this.chatRect !== null && l.x + w > this.chatRect[0] && l.x - w < this.chatRect[2] && l.y > this.chatRect[1] && top < this.chatRect[3]);
     };
     for (const l of labels) {
       if (modal || covered(l)) continue; // 对话框和窗口画在名字下面（名字在 2D 覆盖层），打开时先不画名字
-      if (l.bubble && (l.x < -40 || l.x > 840 || l.y < -20 || l.y > 660)) continue; // 人走出画面就不画气泡（以前会贴在画面边上）
+      if (l.bubble && (l.x < -40 || l.x > VIEW_W + 40 || l.y < -20 || l.y > 660)) continue; // 人走出画面就不画气泡（以前会贴在画面边上）
       if (l.bubble) {
         // 头顶气泡：每行最多约 16 个字，最多 4 行
         const lines = wrap(l.text, 32).slice(0, 4);
         const w = Math.max(...lines.map((t) => measure(t))) + 12, h = lines.length * 16 + 4;
-        const x = Math.max(4 + w / 2, Math.min(796 - w / 2, l.x)), top = Math.max(4, l.y - 2 - h);
-        ui.box(x - w / 2, top, x + w / 2, top + h, "rgba(0,0,0,0.6)", true);
+        const x = Math.max(4 + w / 2, Math.min(VIEW_W - 4 - w / 2, l.x)), top = Math.max(4, l.y - 2 - h);
+        ui.withOrigin(0, () => ui.box(x - w / 2, top, x + w / 2, top + h, "rgba(0,0,0,0.6)", true)); // 氣泡座標已擴闊
         lines.forEach((t, i) => ui.texts.push({ x, y: top + 2 + i * 16, text: t, color: l.color, align: "center" }));
       } else ui.texts.push({ x: l.x, y: l.y - 14, text: l.text, color: l.color, align: "center" });
     }
+    // 聊天欄貼左下角、右上 HUD 貼右邊：呢段用真座標（originX=0），唔跟 800 置中
+    ui.originX = 0;
     // 聊天栏：左下角最近几行（行数在系统 → 聊天设定里调）
     const end = chatLog.length - chatScroll, lines = settings.chatLines > 0 && !this.chatWnd ? chatLog.slice(Math.max(0, end - settings.chatLines), end) : []; // 完整记录开着时不画（会叠在一起）
     lines.forEach((l, i) => ui.textRaw(8, 548 - (lines.length - i) * 17, l.text, l.color)); // 入 log 時已轉換/玩家原文，唔好再轉
     // 完整的聊天记录（额外新功能）：翻页钮上面的钮打开，列出最近 200 行
-    if (chatLog.length > 0 && !this.chatWnd && ui.textButton(778, 473, "◆", FONT.YELLOW, "chat-all")) { this.chatWnd = true; this.chatWndScroll = 0; }
+    if (chatLog.length > 0 && !this.chatWnd && ui.textButton(rightX(22), 473, "◆", FONT.YELLOW, "chat-all")) { this.chatWnd = true; this.chatWndScroll = 0; }
     if (ui.hovered("chat-all")) ui.bottomLine = "打开完整的聊天记录（最近 200 行）。";
     // 聊天信息上拉 / 下拉 / 恢复（menu.cpp _SA_LIAOTIAN_ 的三个钮在 (785, 505 / 530 / 555)；原版的图 55260.. 不在资源里，用文字）
     if (settings.chatLines > 0 && chatLog.length > settings.chatLines) {
-      if (ui.textButton(778, 498, "▲", FONT.WHITE, "chat-up") && chatScroll < chatLog.length - settings.chatLines) chatScroll++;
-      if (ui.textButton(778, 523, "▼", FONT.WHITE, "chat-down") && chatScroll > 0) chatScroll--;
-      if (chatScroll > 0 && ui.textButton(778, 548, "●", FONT.YELLOW, "chat-reset")) chatScroll = 0;
+      if (ui.textButton(rightX(22), 498, "▲", FONT.WHITE, "chat-up") && chatScroll < chatLog.length - settings.chatLines) chatScroll++;
+      if (ui.textButton(rightX(22), 523, "▼", FONT.WHITE, "chat-down") && chatScroll > 0) chatScroll--;
+      if (chatScroll > 0 && ui.textButton(rightX(22), 548, "●", FONT.YELLOW, "chat-reset")) chatScroll = 0;
       if (ui.hovered("chat-up")) ui.bottomLine = `聊天信息上拉，当前聊天信息位置 ${chatLog.length - chatScroll}`;
       if (ui.hovered("chat-down")) ui.bottomLine = `聊天信息下拉，当前聊天信息位置 ${chatLog.length - chatScroll}`;
       if (ui.hovered("chat-reset")) ui.bottomLine = "聊天信息正常显示";
@@ -959,13 +980,16 @@ class FieldScreen implements Screen {
     // 右上角：楼层名与坐标（原版的小地图位置）
     const s = f.self;
     if (s && !this.menus.items.open && !this.menus.mapOpen && !this.menus.actions.open && !this.menus.vendor.open) {
-      ui.text(792 - measure(`${f.floorName}  ${s.x},${s.y}`), 68, `${f.floorName}  ${s.x},${s.y}`, FONT.WHITE);
-      if (settings.minimap && !this.menus.windowOpen() && !modal) this.menus.mapWnd.miniFrame(792 - 160, 88); // 右上角小地图（地图窗口里开关）
+      ui.text(rightX(8) - measure(`${f.floorName}  ${s.x},${s.y}`), 68, `${f.floorName}  ${s.x},${s.y}`, FONT.WHITE);
+      if (settings.minimap && !this.menus.windowOpen() && !modal) this.menus.mapWnd.miniFrame(rightX(168), 88); // 右上角小地图（地图窗口里开关）
       if (!this.menus.windowOpen() && !modal) this.menus.quests.hud(ui, settings.minimap ? 88 + 112 + 8 : 88); // 追踪中的任务
     }
     ui.bottomLineY = 558; // 任务栏常驻在 576..600
+    ui.originX = viewOx(); // 選單窗口返 800 置中座標
     this.menus.frame();
-    this.panel.frame(this.menus.rects);
+    this.panelRects = [];
+    this.panel.frame(this.panelRects); // 頂欄貼邊真座標，rects 分開記（covered 用）
+    if (!this.chatWnd) this.chatRect = null;
     if (this.chatWnd) this.chatWindow();
     wheel = 0;
     if (keyPressed.has("Ctrl+q") && !modal && !this.input) this.panel.toggleEtc(); // JOY_CTRL_Q：游戏设定
@@ -1025,6 +1049,7 @@ const CLOSE_SE_DELAY = 250;
 
 function frame(now: number) {
   const workAt = performance.now();
+  layoutStage(); // resize/轉向即時跟比例擴闊，唔使 reload
   touch.setInField(screen instanceof FieldScreen);
   touch.setAuto(settings.autoBattle);
   ui.begin();
@@ -1036,6 +1061,7 @@ function frame(now: number) {
 
     console.error(e); // 一帧出错不能让整个渲染循环停掉
   }
+  ui.originX = viewOx(); // modal 用 800 置中座標（screen 可能改過 origin）
   drawModal();
   // 开关窗口的声音（202 / 203），这一帧没有别的界面音效时，点到按钮放 217
   const open = (modal ? 1 : 0) + (screen instanceof FieldScreen ? screen.openCount() : 0);
@@ -1051,7 +1077,7 @@ function frame(now: number) {
   renderer.smooth = settings.smoothScale;
   renderer.draw(ui.quads, [0, 0, 0]);
   fitOverlay(overlay, ctx2d);
-  ctx2d.clearRect(0, 0, 800, 600);
+  ctx2d.clearRect(0, 0, VIEW_W, 600);
   drawOverlay(ctx2d, ui);
   InputBox.layoutAll();
   keyPressed.clear();
@@ -1075,18 +1101,18 @@ function debugText(now: number): string {
 /** 进登录画面前的加载画面：先读资源索引，再把界面用的核心图集页传进显存（画在 2D 覆盖层上，进度 0..1） */
 function drawLoading(text: string, p: number) {
   fitOverlay(overlay, ctx2d);
-  ctx2d.clearRect(0, 0, 800, 600);
+  ctx2d.clearRect(0, 0, VIEW_W, 600);
   ctx2d.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
   ctx2d.textAlign = "center";
   ctx2d.textBaseline = "top";
   ctx2d.fillStyle = "#fff";
-  ctx2d.fillText(display(text), 400, 270);
+  ctx2d.fillText(display(text), VIEW_W / 2, 270);
   ctx2d.strokeStyle = "#a0a0a4";
-  ctx2d.strokeRect(200.5, 300.5, 400, 14);
+  ctx2d.strokeRect(VIEW_W / 2 - 199.5, 300.5, 400, 14);
   ctx2d.fillStyle = "#a0f43a";
-  ctx2d.fillRect(202, 302, Math.round(396 * Math.max(0, Math.min(1, p))), 10);
+  ctx2d.fillRect(VIEW_W / 2 - 198, 302, Math.round(396 * Math.max(0, Math.min(1, p))), 10);
   ctx2d.fillStyle = "#fff";
-  ctx2d.fillText(`${Math.floor(p * 100)}%`, 400, 324);
+  ctx2d.fillText(`${Math.floor(p * 100)}%`, VIEW_W / 2, 324);
   ctx2d.textAlign = "left";
 }
 

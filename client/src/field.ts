@@ -14,7 +14,7 @@ import type { Quad } from "./renderer.ts";
 export const MOVE: [number, number][] = [[-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1]];
 export let STEP_MS = 260;     // 自己每走一格的时长；原版 260 ms（服务端最短 200 ms，留出余量），服务端按 rules.walkSpeed 缩放后在 EnterFloor.step 送来
 export function setStepMs(ms: number) { if (ms >= 50 && ms <= 2000) STEP_MS = ms; }
-const VIEW = 15;              // 请求地图的半径
+const VIEW = 17; // 闊螢幕 1280 可見格至約 ±16.3，留餘量（server MapReq 上限 64）              // 请求地图的半径
 const CG_INVISIBLE = 99;      // 小于等于该值的地块 / 物件编号不绘制（map.cpp drawMap：tile > CG_INVISIBLE 才画；含 20..59 的声音记号、60..79 的事件标记）
 
 // 循环播放的动作（character.cpp：挥手、高兴、生气、悲伤、走动、站立、点头）
@@ -685,7 +685,9 @@ export class Field {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const k = y * this.width + x;
       if (!this.walk[k] || this.tiles[k] <= CG_INVISIBLE) continue; // 记号格（如 63）在资源里有占位图（写着 1 / A 的格子），原版不画
-      const q = this.mapQuad(this.tiles[k], sx(x, y), sy(x, y));
+      const ex = sx(x, y), ey = sy(x, y);
+      if (ex < -256 || ex > W + 256 || ey < -256 || ey > H + 256) continue; // 畫面外剔除
+      const q = this.mapQuad(this.tiles[k], ex, ey);
       if (q) { const g = groups.get(q.tex); if (g) g.push(q); else groups.set(q.tex, [q]); }
     }
     for (const g of groups.values()) out.push(...g);
@@ -695,7 +697,9 @@ export class Field {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const k = y * this.width + x;
       if (!this.walk[k] || this.objs[k] <= CG_INVISIBLE) continue;
-      const q = this.mapQuad(this.objs[k], sx(x, y), sy(x, y));
+      const ex = sx(x, y), ey = sy(x, y);
+      if (ex < -320 || ex > W + 320 || ey < -320 || ey > H + 320) continue; // 大建築錨點餘量
+      const q = this.mapQuad(this.objs[k], ex, ey);
       if (q && this.assets.flat(this.objs[k])) { out.push(q); continue; } // 桥、地毯：紧跟地面画，永远在角色下面
       if (q) {
         const [tx, ty] = this.assets.footprint(this.objs[k]);
@@ -714,7 +718,7 @@ export class Field {
       if (ex < -100 || ey < -100 || ex > W + 100 || ey > H + 200) continue;
       const walking = a.moving(now) || (a === s && (this.wantDir >= 0 || this.target !== null));
       const f = a.frameOf(this.assets, now, walking);
-      if (a.se) { sfx(a.se, ex); a.se = 0; }
+      if (a.se) { sfx(a.se, ex - (W - 800) / 2); a.se = 0; } // 聲像用返 800 中心
       const q = f && this.imageQuad(f[0], ex + f[1], ey + f[2]);
       if (q) {
         const flat = a.kind === "item" || a.kind === "gold"; // 地上的道具与石币贴着地面，同一格的人画在它上面
