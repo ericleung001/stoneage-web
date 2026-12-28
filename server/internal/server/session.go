@@ -37,8 +37,23 @@ const (
 
 var accountRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,16}$`)
 
-// passwordRe：客户端送来的是密码的 MD5（32 位十六进制，client/src/md5.ts）；密码本身的长度（8..64）由客户端检查
-var passwordRe = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+// 密码 / 安全码政策（服务端检查，不靠客户端）：明文经 TLS/WSS 送来，服务端 Argon2id 哈希储存。
+// 长度以字元（rune）计，与客户端一致；不准控制字元，免得日志 / 审计被污染。
+func validCredential(v string, lo, hi int) bool {
+	n := utf8.RuneCountInString(v)
+	if n < lo || n > hi || len(v) > 256 {
+		return false
+	}
+	for _, r := range v {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func validPassword(v string) bool { return validCredential(v, 8, 64) }
+func validSecret(v string) bool   { return validCredential(v, 4, 32) }
 
 // tokenRe：登录令牌是 32 字节随机数的十六进制（store/token.go）
 var tokenRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -151,6 +166,9 @@ type session struct {
 
 // Account 是登录的账号名（世界按它判断是不是 GM，World.GMs）。
 func (s *session) Account() string { return s.account.Name }
+
+// IP 是连线的来源 IP（已按 trustedProxies 解析；GM /banip 用）。
+func (s *session) IP() string { return s.ip }
 
 // Send 实现 world.Client。队列满说明客户端太慢，直接断开，避免拖慢世界协程。
 func (s *session) Send(m proto.Message) {
@@ -282,19 +300,19 @@ func (s *session) handleAccount(ctx context.Context, m proto.Message) bool {
 		chars, _ := st.ListCharacters(ctx, s.account.ID)
 		s.Send(&proto.AccountInfo{Account: info.Name, Created: info.CreatedAt.Format("2006-01-02"), Chars: len(chars), HasSecret: info.HasSecret})
 	case *proto.ChangePassword:
-		s.changeAccount(ctx, m.Old, "密码", func() error { return st.SetPassword(ctx, s.account.Name, m.Password) }, m.Password)
+		s.changeAccount(ctx, m.Old, "密码", func() error { return st.SetPassword(ctx, s.account.Name, m.Password) }, m.Password, validPassword)
 	case *proto.ChangeSecret:
-		s.changeAccount(ctx, m.Password, "安全码", func() error { return st.SetSecret(ctx, s.account.Name, m.Secret) }, m.Secret)
+		s.changeAccount(ctx, m.Password, "安全码", func() error { return st.SetSecret(ctx, s.account.Name, m.Secret) }, m.Secret, validSecret)
 	default:
 		return false
 	}
 	return true
 }
 
-// changeAccount：验目前的密码（current 是它的 MD5），对了就执行 apply。newValue 也要是 MD5。
-func (s *session) changeAccount(ctx context.Context, current, what string, apply func() error, newValue string) {
-	if !passwordRe.MatchString(current) || !passwordRe.MatchString(newValue) {
-		s.Send(&proto.AccountResult{OK: false, Message: "格式不对"})
+// changeAccount：验目前的密码（明文），对了就执行 apply；newValue 要合政策（valid）。
+func (s *session) changeAccount(ctx context.Context, current, what string, apply func() error, newValue string, valid func(string) bool) {
+	if !validPassword(current) || !valid(newValue) {
+		s.Send(&proto.AccountResult{OK: false, Message: "格式不对（密码 8–64 位、安全码 4–32 位）"})
 		return
 	}
 	lim := s.srv.limiter()
@@ -327,8 +345,12 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 	st := s.srv.Store
 	switch m := m.(type) {
 	case *proto.Register:
-		if !accountRe.MatchString(m.Account) || !passwordRe.MatchString(m.Password) || !passwordRe.MatchString(m.Secret) {
-			s.Send(&proto.AuthResult{OK: false, Message: "账号为 3–16 位字母数字下划线，密码与安全码要先算成 MD5"})
+		if !accountRe.MatchString(m.Account) || !validPassword(m.Password) || !validSecret(m.Secret) {
+			s.Send(&proto.AuthResult{OK: false, Message: "账号为 3–16 位字母数字下划线，密码 8–64 位、安全码 4–32 位"})
+			return
+		}
+		if msg := s.banMessage(ctx, ""); msg != "" {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
 			return
 		}
 		if s.srv.GMs[strings.ToLower(m.Account)] {
@@ -359,8 +381,12 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 		s.sendServerList()
 	case *proto.ResetPassword:
 		// 找回密码：账号 + 安全码 → 新密码。安全码连错 AuthFailLimit 次锁住（来源 IP 与账号名各算，和登录一样每次加倍）
-		if !accountRe.MatchString(m.Account) || !passwordRe.MatchString(m.Secret) || !passwordRe.MatchString(m.Password) {
+		if !accountRe.MatchString(m.Account) || !validSecret(m.Secret) || !validPassword(m.Password) {
 			s.Send(&proto.AuthResult{OK: false, Message: "账号或安全码错误"})
+			return
+		}
+		if msg := s.banMessage(ctx, ""); msg != "" {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
 			return
 		}
 		lim := s.srv.limiter()
@@ -390,8 +416,12 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 			s.Send(&proto.AuthResult{OK: false, Message: "密码已重设，请用新密码登录"}) // OK 为 false：没有登录，客户端留在登录页
 		}
 	case *proto.Login:
-		if !passwordRe.MatchString(m.Password) {
+		if !validPassword(m.Password) {
 			s.Send(&proto.AuthResult{OK: false, Message: "账号或密码错误"})
+			return
+		}
+		if msg := s.banMessage(ctx, ""); msg != "" {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
 			return
 		}
 		// 限速：来源 IP 与账号名各算，连错 authFailLimit 次锁一阵子（每次加倍）；同时查库的连线数有上限
@@ -416,6 +446,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 		}
 		lim.ok(ipKey)
 		lim.ok(accKey)
+		if msg := s.banMessage(ctx, a.Name); msg != "" { // 密码对了才告诉他被封，免得拿来猜账号
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
 		s.account = a
 		s.Send(&proto.AuthResult{OK: true, Message: "登录成功", Token: s.issueToken(ctx, m.Remember), Remember: m.Remember})
 		s.sendServerList()
@@ -442,6 +476,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 			return
 		}
 		lim.ok(ipKey)
+		if msg := s.banMessage(ctx, a.Name); msg != "" {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
 		s.account = a
 		s.log.Info("用登录令牌登录", "account", a.Name, "remember", remember)
 		s.Send(&proto.AuthResult{OK: true, Message: "登录成功", Token: m.Token, Remember: remember})
@@ -459,6 +497,30 @@ func (s *session) issueToken(ctx context.Context, remember bool) string {
 		return ""
 	}
 	return t
+}
+
+// banMessage 查账号 / 来源 IP 是否被封（H3）；被封回传给玩家看的讯息。
+// name 空时只查 IP（注册、找回密码前用）。
+func (s *session) banMessage(ctx context.Context, name string) string {
+	b, err := s.srv.Store.CheckBan(ctx, name, s.ip)
+	if err != nil {
+		s.log.Error("查封号失败", "err", err)
+		return ""
+	}
+	if !b.Banned {
+		return ""
+	}
+	msg := "账号已被封禁"
+	if b.ByIP {
+		msg = "你的 IP 已被封禁"
+	}
+	if !b.Until.IsZero() {
+		msg += "，到 " + b.Until.Format("2006-01-02 15:04") + " 为止"
+	}
+	if b.Reason != "" {
+		msg += "（" + b.Reason + "）"
+	}
+	return msg
 }
 
 // sendServerList 对应原客户端的大区/线路选择（selectGroup / selectServer）。
@@ -508,6 +570,10 @@ func (s *session) handleLobby(ctx context.Context, m proto.Message) {
 		}
 		s.sendCharList(ctx)
 	case *proto.CharEnter:
+		if msg := s.banMessage(ctx, s.account.Name); msg != "" {
+			s.fail("banned", msg)
+			return
+		}
 		// 先确认角色属于这个账号（否则任何人送别人的角色编号就能把人踢下线），再做顶号
 		if _, err := st.GetCharacter(ctx, s.account.ID, int64(m.ID)); err != nil {
 			s.fail("not_found", "角色不存在")

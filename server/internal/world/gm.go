@@ -3,8 +3,6 @@ package world
 import (
 	"cmp"
 	"context"
-	"crypto/md5"
-	"encoding/hex"
 	"fmt"
 	"math"
 	"slices"
@@ -17,6 +15,7 @@ import (
 	"sa/server/internal/battle"
 	"sa/server/internal/data"
 	"sa/server/internal/proto"
+	"sa/server/internal/store"
 )
 
 // gmMenu 是 GM 指令选单（客户端系统窗口的"GM 指令"）：只在 GM 上线时发给他，别的玩家的客户端里没有这份清单。
@@ -85,7 +84,13 @@ var gmMenu = []proto.GmItem{
 		Hint: "冒险声望、补满假族人、占有庄园（0 起，-1 放掉）、共同帐户"},
 	{Group: "管理", Cmd: "/who", Name: "在线玩家", Hint: "列出这条线路上的玩家与所在楼层"},
 	{Group: "管理", Cmd: "/look", Name: "查看玩家", Args: []string{"角色"}, Kinds: []string{"player"}, Hint: "等级、位置、HP、石币、声望、DP、宠物"},
-	{Group: "管理", Cmd: "/mute", Name: "禁言", Args: []string{"角色", "分钟"}, Kinds: []string{"player", ""}, Defaults: []string{"", "10"}, Hint: "这段时间不能说话；0 分钟是解除（不存档，下线就没了）"},
+	{Group: "管理", Cmd: "/mute", Name: "禁言", Args: []string{"角色", "分钟"}, Kinds: []string{"player", ""}, Defaults: []string{"", "10"}, Hint: "这段时间不能说话；0 分钟是解除。持久化，重登也还在（最多 43200 分钟 = 30 天）"},
+	{Group: "管理", Cmd: "/unmute", Name: "解除禁言", Args: []string{"账号"}, Kinds: []string{""}, Hint: "按账号名解除禁言（不在线也可以）"},
+	{Group: "管理", Cmd: "/ban", Name: "封号", Args: []string{"角色", "天数", "原因"}, Kinds: []string{"player", "", ""}, Defaults: []string{"", "7", ""}, Hint: "封在线玩家的账号并踢下线；天数 0 = 永久"},
+	{Group: "管理", Cmd: "/unban", Name: "解封账号", Args: []string{"账号"}, Kinds: []string{""}, Hint: "按账号名解封"},
+	{Group: "管理", Cmd: "/banip", Name: "封IP", Args: []string{"角色", "天数", "原因"}, Kinds: []string{"player", "", ""}, Defaults: []string{"", "7", ""}, Hint: "封在线玩家的来源 IP 并踢下线；天数 0 = 永久。共用 IP（宿舍/CGNAT）会误伤，慎用"},
+	{Group: "管理", Cmd: "/unbanip", Name: "解封IP", Args: []string{"IP"}, Kinds: []string{""}, Hint: "按 IP 解封"},
+	{Group: "管理", Cmd: "/audit", Name: "审计记录", Args: []string{"笔数"}, Kinds: []string{""}, Defaults: []string{"10"}, Hint: "最近的 GM 操作记录（谁、何时、指令、对象、结果）"},
 	{Group: "管理", Cmd: "/announce", Name: "公告", Args: []string{"内容"}, Kinds: []string{""}, Hint: "发给这条线路上所有的人"},
 	{Group: "管理", Cmd: "/kick", Name: "踢下线", Args: []string{"角色"}, Kinds: []string{"player"}},
 	{Group: "管理", Cmd: "/setpw", Name: "改密码", Args: []string{"角色", "新密码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改密码（8..64 位；给忘了安全码的人用）"},
@@ -104,7 +109,7 @@ func (w *World) GmCommand(charID int, text string) {
 				text = string(r[:60]) + "…"
 			}
 			w.log.Warn("不是 GM 的角色送来 GM 指令", "char", e.name, "text", text)
-
+			w.auditGM(e, text, "拒绝：不是 GM")
 			return
 		}
 		if text = strings.TrimSpace(text); !strings.HasPrefix(text, "/") || !w.gmCommand(e, text) {
@@ -167,11 +172,59 @@ func gmReply(e *entity, s string) {
 	e.client.Send(&proto.ChatMsg{Channel: "near", From: "GM", Text: s, Color: 4})
 }
 
-// gmCommand 是 GM 指令（对应原版 chatmagic.c 的 GM 指令；只有 config.yaml 的 gms 里的账号能用，聊天里打或从选单选，清单见 gmMenu）。
-// 每个指令做完都回一句话（gmReply）。返回 true 表示已当作指令处理。
-func (w *World) gmCommand(e *entity, text string) bool {
+// auditGM 把 GM 操作记进 gm_audit（H3）：全部指令都记，密码类参数遮掉。
+func (w *World) auditGM(e *entity, text, result string) {
+	if w.db == nil {
+		return
+	}
 	f := strings.Fields(text)
-	reply := func(format string, a ...any) { gmReply(e, fmt.Sprintf(format, a...)) }
+	cmd, target := text, ""
+	if len(f) > 0 {
+		target = ""
+		if len(f) > 1 {
+			target = f[1]
+		}
+		if f[0] == "/setpw" || f[0] == "/setsecret" {
+			cmd = f[0] + " " + target + " ***"
+		}
+	}
+	if r := []rune(cmd); len(r) > 200 {
+		cmd = string(r[:200]) + "…"
+	}
+	if r := []rune(result); len(r) > 200 {
+		result = string(r[:200]) + "…"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := w.db.AddAudit(ctx, store.AuditEntry{GMAccount: e.account, GMChar: e.name,
+		Command: cmd, Target: target, Result: result}); err != nil {
+		w.log.Error("写 GM 审计失败", "err", err)
+	}
+}
+
+// gmCommand 包一层审计：指令照常执行，事后把指令与回应记进 gm_audit。
+func (w *World) gmCommand(e *entity, text string) bool {
+	w.gmReplyTx = ""
+	ok := w.gmCommandInner(e, text)
+	result := w.gmReplyTx
+	if !ok {
+		result = "没有这个指令"
+	} else if result == "" {
+		result = "已执行"
+	}
+	w.auditGM(e, text, result)
+	return ok
+}
+
+// gmCommandInner 是 GM 指令本体（对应原版 chatmagic.c 的 GM 指令；只有 config.yaml 的 gms 里的账号能用，聊天里打或从选单选，清单见 gmMenu）。
+// 每个指令做完都回一句话（gmReply）。返回 true 表示已当作指令处理。
+func (w *World) gmCommandInner(e *entity, text string) bool {
+	f := strings.Fields(text)
+	reply := func(format string, a ...any) {
+		msg := fmt.Sprintf(format, a...)
+		w.gmReplyTx = msg
+		gmReply(e, msg)
+	}
 	// num(i, lo, hi)：第 i 个参数，必须是 lo..hi 的整数
 	bad := false
 	num := func(i, lo, hi int) int {
@@ -355,7 +408,7 @@ func (w *World) gmCommand(e *entity, text string) bool {
 			p.client.Send(cm)
 		}
 		reply("公告已发给 %d 人", len(w.players))
-	case "/setpw", "/setsecret": // 替在线玩家改账号的密码 / 安全码：明文在这里算成 MD5（客户端平时就是这么送的）
+	case "/setpw", "/setsecret": // 替在线玩家改账号的密码 / 安全码：明文交给 store 做 Argon2id 哈希
 		t := player(1)
 		if bad || len(f) < 3 {
 			return usage()
@@ -372,14 +425,13 @@ func (w *World) gmCommand(e *entity, text string) bool {
 			reply("%s要 %d..%d 位", what, lo, hi)
 			return true
 		}
-		sum := md5.Sum([]byte(v))
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		var err error
 		if f[0] == "/setpw" {
-			err = w.db.SetPassword(ctx, t.account, hex.EncodeToString(sum[:]))
+			err = w.db.SetPassword(ctx, t.account, v)
 		} else {
-			err = w.db.SetSecret(ctx, t.account, hex.EncodeToString(sum[:]))
+			err = w.db.SetSecret(ctx, t.account, v)
 		}
 		if err != nil {
 			reply("改%s失败：%v", what, err)
@@ -949,24 +1001,150 @@ func (w *World) gmCommand(e *entity, text string) bool {
 		}
 		reply("%s：Lv%d %d转，楼层 %d (%d,%d)%s，HP %d/%d，石币 %d，声望 %d，DP %d，宠物 %s", t.name, tc.Level, tc.Trans, t.floor, t.x, t.y, state,
 			hp, maxHP, tc.Gold, tc.Fame/100, tc.DP, strings.Join(pets, " "))
-	case "/mute": // /mute 名字 分钟（0 解除）
+	case "/mute": // /mute 名字 分钟（0 解除）：持久化到账号，重登也还在
 		t := player(1)
-		m := num(2, 0, 10080)
+		m := num(2, 0, 43200)
 		if bad {
 			return usage()
 		}
 		if t == nil {
 			return true
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
 		if m == 0 {
+			if err := w.db.UnmuteAccount(ctx, t.account); err != nil {
+				reply("解除禁言失败：%v", err)
+				return true
+			}
 			t.muteUntil = time.Time{}
 			gmReply(t, "你的禁言解除了")
 			reply("解除 %s 的禁言", t.name)
 		} else {
-			t.muteUntil = w.now().Add(time.Duration(m) * time.Minute)
+			until := w.now().Add(time.Duration(m) * time.Minute)
+			if err := w.db.MuteAccount(ctx, t.account, until, "", e.account); err != nil {
+				reply("禁言失败：%v", err)
+				return true
+			}
+			t.muteUntil = until
 			gmReply(t, fmt.Sprintf("你被 GM 禁言 %d 分钟", m))
 			reply("%s 禁言 %d 分钟", t.name, m)
 		}
+	case "/unmute": // /unmute 账号名（不在线也可以）
+		if len(f) < 2 {
+			return usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := w.db.UnmuteAccount(ctx, f[1]); err != nil {
+			reply("解除禁言失败：%v", err)
+			return true
+		}
+		for _, p := range w.players {
+			if strings.EqualFold(p.account, f[1]) {
+				p.muteUntil = time.Time{}
+				gmReply(p, "你的禁言解除了")
+			}
+		}
+		reply("已解除账号 %s 的禁言", f[1])
+	case "/ban", "/banip": // /ban 角色 天数 [原因]、/banip 角色 天数 [原因]（天数 0 = 永久）
+		t := player(1)
+		days := num(2, 0, 3650)
+		if bad {
+			return usage()
+		}
+		if t == nil {
+			return true
+		}
+		if t == e {
+			reply("不能封自己")
+			return true
+		}
+		if t.gm {
+			reply("不能封 GM")
+			return true
+		}
+		reason := ""
+		if len(f) > 3 {
+			reason = strings.Join(f[3:], " ")
+		}
+		var until time.Time
+		if days > 0 {
+			until = w.now().Add(time.Duration(days) * 24 * time.Hour)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		var err error
+		if f[0] == "/ban" {
+			err = w.db.BanAccount(ctx, t.account, until, reason, e.account)
+		} else if t.ip == "" {
+			reply("不知道 %s 的来源 IP", t.name)
+			return true
+		} else {
+			err = w.db.BanIP(ctx, t.ip, until, reason, e.account)
+		}
+		if err != nil {
+			reply("封禁失败：%v", err)
+			return true
+		}
+		span := "永久"
+		if days > 0 {
+			span = fmt.Sprintf("%d 天", days)
+		}
+		w.log.Info("GM 封禁", "gm", e.name, "cmd", f[0], "char", t.name, "account", t.account, "ip", t.ip, "days", days, "reason", reason)
+		t.client.Kick("账号已被封禁")
+		w.leave(t)
+		if f[0] == "/ban" {
+			reply("已封账号 %s（%s）%s", t.account, t.name, span)
+		} else {
+			reply("已封 IP %s（%s）%s", t.ip, t.name, span)
+		}
+	case "/unban": // /unban 账号名
+		if len(f) < 2 {
+			return usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := w.db.UnbanAccount(ctx, f[1]); err != nil {
+			reply("解封失败：%v", err)
+			return true
+		}
+		reply("已解封账号 %s", f[1])
+	case "/unbanip": // /unbanip IP
+		if len(f) < 2 {
+			return usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := w.db.UnbanIP(ctx, f[1]); err != nil {
+			reply("解封 IP 失败：%v", err)
+			return true
+		}
+		reply("已解封 IP %s", f[1])
+	case "/audit": // /audit [笔数]
+		n := 10
+		if len(f) > 1 {
+			n = num(1, 1, 50)
+			if bad {
+				return usage()
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		rows, err := w.db.ListAudit(ctx, n)
+		if err != nil {
+			reply("读审计失败：%v", err)
+			return true
+		}
+		if len(rows) == 0 {
+			reply("还没有审计记录")
+			return true
+		}
+		for _, r := range rows {
+			gmReply(e, fmt.Sprintf("#%d %s %s(%s) %s → %s", r.ID, r.At.Format("01-02 15:04"),
+				r.GMChar, r.GMAccount, r.Command, r.Result))
+		}
+		w.gmReplyTx = fmt.Sprintf("列出 %d 笔审计", len(rows))
 
 	default:
 		return false

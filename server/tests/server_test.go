@@ -22,7 +22,7 @@ import (
 )
 
 // 客户端送的是密码的 MD5（32 位十六进制）
-const testPw = "5f4dcc3b5aa765d61d8327deb882cf99"
+const testPw = "password123" // 明文密码（服务端 Argon2id 哈希储存）
 
 // 端到端：真实的 WebSocket 连接 → 会话 → 世界，数据用仓库里的原版数据。
 

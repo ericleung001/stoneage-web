@@ -5,7 +5,6 @@
 //   创建角色：选形象与颜色（selCharGraNo / selCharGraColorWin）→ 设定（editCharParam）→ 出生地（selHomeTown）
 // 原版 640×480 坐标的画面统一加 OFFSET_640 放到 800×600 中央。
 
-import { md5 } from "./md5.ts";
 import { forgetToken, loadResume, loadToken, rememberedToken, saveResume, saveToken, type LoginToken } from "./authtoken.ts";
 import { Actor } from "./field.ts";
 import type { Connection } from "./net.ts";
@@ -270,7 +269,7 @@ export class LoginScreen implements Screen {
     try {
       const net = await this.app.connect();
       if (kind === "register") {
-        net.send({ t: "Register", account, password: md5(v[1]), secret: md5(v[3]) }); // 密码与安全码都只送 MD5
+        net.send({ t: "Register", account, password: v[1], secret: v[3] }); // 明文经加密连线（WSS）送出，服务端 Argon2id 哈希储存
         const r = await net.once("AuthResult");
         if (!r.ok) { this.say(r.message); return; }
         this.closeDialog();
@@ -281,7 +280,7 @@ export class LoginScreen implements Screen {
         this.app.groups = list.groups;
         this.app.go(new LineScreen(this.app));
       } else {
-        net.send({ t: "ResetPassword", account, secret: md5(v[1]), password: md5(v[2]) });
+        net.send({ t: "ResetPassword", account, secret: v[1], password: v[2] });
         const r = await net.once("AuthResult");
         if (r.message.includes("已重设")) {
           this.closeDialog(); this.id.value = account; this.pass.value = "";
@@ -310,7 +309,7 @@ export class LoginScreen implements Screen {
     this.busy = true;
     try {
       const net = await this.app.connect();
-      net.send({ t: kind, account, password: md5(password), remember: this.remember }); // 只送 MD5，服务端只存、只比对这个值
+      net.send({ t: kind, account, password, remember: this.remember }); // 明文经 WSS 送出，服务端只存 Argon2id 杂凑
       const r = await net.once("AuthResult");
       if (!r.ok) { this.app.message(r.message); return; }
       try { localStorage.setItem("sa-account", account); } catch {}

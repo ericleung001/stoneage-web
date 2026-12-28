@@ -7,7 +7,7 @@ import (
 
 // authLimiter 是登录 / 注册的限速：按来源 IP 与账号名各记连续失败次数，失败 authFailLimit 次后锁住，
 // 每多锁一次时间加倍（authLockBase、authLockMax）；成功一次就清掉。另外用一个信号量限制同时在算的密码哈希数
-// （PBKDF2 一次要几十毫秒，不限的话一条连线就能占满一个核）。
+// （Argon2id 一次约几十毫秒、19MiB 内存，不限的话几条连线就能把 CPU / 内存占满）。
 type authLimiter struct {
 	mu      sync.Mutex
 	entries map[string]*authEntry
@@ -30,7 +30,7 @@ const (
 	authLockBase   = time.Minute
 	authLockMax    = time.Hour
 	authForget     = 24 * time.Hour // 这么久没动静的记录清掉
-	authHashAtOnce = 4              // 同时最多几条连线在算哈希
+	authHashAtOnce = 2              // 同时最多几条连线在算哈希
 	authRegPerHour = 5              // 一个 IP 一小时最多注册几个账号
 )
 
