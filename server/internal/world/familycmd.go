@@ -11,6 +11,7 @@ import (
 
 	"sa/server/internal/data"
 	"sa/server/internal/proto"
+	"sa/server/internal/reserved"
 )
 
 // 家族管理员的窗口编号（CHAR_WINDOWTYPE_FAMILYMAN_*）
@@ -114,6 +115,10 @@ func (w *World) fmAdd(e *entity, f []string) {
 	name, slot, sprite, rule := fmField(f, 1), fmInt(f, 2), fmInt(f, 3), fmRule(fmField(f, 4))
 	if name == "" || strings.ContainsAny(name, " 　") {
 		w.fmMessage(e, "\n家族的名称请勿输入空格！")
+		return
+	}
+	if reserved.IsReserved(name) {
+		w.fmMessage(e, "\n"+reserved.Message)
 		return
 	}
 	if !fmNameOK(name) || sprite < 0 || sprite > 1 {

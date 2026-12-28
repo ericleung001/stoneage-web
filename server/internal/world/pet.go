@@ -6,6 +6,7 @@ import (
 
 	"sa/server/internal/battle"
 	"sa/server/internal/proto"
+	"sa/server/internal/reserved"
 )
 
 // 宠物（原版宠物也是一个 Char，CHAR_TYPEPET；gmsv/char/pet.c、enemy.c、char_data.c）：
@@ -398,6 +399,10 @@ func (w *World) PetRename(charID, slot int, name string) {
 		}
 		name = strings.TrimSpace(name)
 		if gbkLen(name) > petNameMax || strings.ContainsAny(name, "|\\") {
+			return
+		}
+		if reserved.IsReserved(name) {
+			w.sysMsg(e, reserved.Message, colorYellow)
 			return
 		}
 		p.FreeName = name
