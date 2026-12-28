@@ -88,6 +88,7 @@ export type C2SType = C2S["t"];
 
 export interface S2CFlags { t: "Flags"; flags: number; }
 export interface S2CGmMenu { t: "GmMenu"; items: GmItem[]; }
+export interface S2CWorldBoss { t: "WorldBoss"; state: string; name: string; floor: number; floorName: string; x: number; y: number; hp: number; maxHp: number; endsAt: number; participants: number; }
 export interface S2CGmList { t: "GmList"; kind: string; entries: GmEntry[]; }
 export interface S2CQuestLog { t: "QuestLog"; quests: QuestEntry[]; available: QuestEntry[]; }
 export interface S2CRewardStatus { t: "RewardStatus"; enabled: boolean; claimed: boolean; streak: number; day: number; cycle: number; today: string; rewards: string[]; message: string; }
@@ -151,7 +152,7 @@ export interface S2CPets { t: "Pets"; battle: number; ride: number; pets: PetInf
 export interface S2CInventory { t: "Inventory"; gold: number; items: InvItem[]; }
 export interface S2COfflineState { t: "OfflineState"; armed: boolean; enabled: boolean; capHours: number; ratePct: number; minMinutes: number; msg: string; }
 export interface S2COfflineSummary { t: "OfflineSummary"; minutes: number; capped: boolean; floorName: string; exp: number; levelUp: number; gold: number; items: string[]; lostItems: number; petExp: number; petLevelUp: number; }
-export type S2C = S2CFlags | S2CGmMenu | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CDuelResult | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CPartyFinderBoard | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary;
+export type S2C = S2CFlags | S2CGmMenu | S2CWorldBoss | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CDuelResult | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CPartyFinderBoard | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary;
 export type S2CType = S2C["t"];
 
 // 栏位的预设值表（fillDefaults 用）：i 数字、s 字串、b 布林、a 阵列、T:型别、A:型别阵列
@@ -178,6 +179,7 @@ const SCHEMA: Record<string, [string, string][]> = {
   PartyApplicant: [["charId","i"],["name","s"],["level","i"],["floorName","s"],["sameFloor","b"]],
   Flags: [["flags","i"]],
   GmMenu: [["items","A:GmItem"]],
+  WorldBoss: [["state","s"],["name","s"],["floor","i"],["floorName","s"],["x","i"],["y","i"],["hp","i"],["maxHp","i"],["endsAt","i"],["participants","i"]],
   GmList: [["kind","s"],["entries","A:GmEntry"]],
   QuestLog: [["quests","A:QuestEntry"],["available","A:QuestEntry"]],
   RewardStatus: [["enabled","b"],["claimed","b"],["streak","i"],["day","i"],["cycle","i"],["today","s"],["rewards","a"],["message","s"]],

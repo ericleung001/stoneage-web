@@ -92,6 +92,7 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/unbanip", Name: "解封IP", Args: []string{"IP"}, Kinds: []string{""}, Hint: "按 IP 解封"},
 	{Group: "管理", Cmd: "/offgrind", Name: "离线挂机管理", Args: []string{"动作", "角色"}, Kinds: []string{"opt:status|on|off|clear", "player"}, Defaults: []string{"status", ""}, Hint: "status 看本线路设定；on/off 开关本线路（全服改 config.yaml rules.offline* 后重启）；clear 角色 清除该玩家未领取的离线挂机（不给奖励）"},
 	{Group: "管理", Cmd: "/audit", Name: "审计记录", Args: []string{"笔数"}, Kinds: []string{""}, Defaults: []string{"10"}, Hint: "最近的 GM 操作记录（谁、何时、指令、对象、结果）"},
+	{Group: "管理", Cmd: "/boss", Name: "世界Boss", Args: []string{"動作"}, Kinds: []string{"opt:start|stop|status"}, Defaults: []string{"status"}, Hint: "start 手動開一場（唔理排程開關）、stop 停掉在場 Boss（唔派獎）、status 睇血量與參與人數；全部入審計"},
 	{Group: "管理", Cmd: "/announce", Name: "公告", Args: []string{"内容"}, Kinds: []string{""}, Hint: "发给这条线路上所有的人"},
 	{Group: "管理", Cmd: "/event", Name: "限时活动", Args: []string{"动作", "编号", "分钟"}, Kinds: []string{"opt:list|status|start|stop", "", ""}, Defaults: []string{"status", "", ""},
 		Hint: "list 清单、status 状态（可加编号）、start 手动开启（分钟预设 60）、stop 手动停用；活动本身在 config.yaml 的 events 设定，开关会广播全线路并记审计"},
@@ -403,6 +404,26 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 			return true
 		}
 		w.startBattle(e, a)
+	case "/boss": // /boss start|stop|status：世界 Boss 手動開 / 停 / 查（worldboss.go；審計由 gmCommand 包一層記）
+		switch {
+		case len(f) < 2 || f[1] == "status":
+			reply("%s", w.bossStatus())
+		case f[1] == "start":
+			key := fmt.Sprintf("boss-manual-%d", w.now().Unix())
+			if msg, ok := w.startBoss(key, w.now().Add(time.Duration(w.Boss.Duration)*time.Minute)); ok {
+				reply("世界 Boss 已手動開啟（%s）", key)
+			} else {
+				reply("開不了：%s", msg)
+			}
+		case f[1] == "stop":
+			if w.stopBoss("被 GM 停掉") {
+				reply("世界 Boss 已停掉（唔派獎）")
+			} else {
+				reply("世界 Boss 不在場")
+			}
+		default:
+			return usage()
+		}
 	case "/announce":
 		msg := strings.TrimSpace(strings.TrimPrefix(text, f[0]))
 		if msg == "" {

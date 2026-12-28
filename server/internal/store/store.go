@@ -95,6 +95,9 @@ type Store interface {
 	UnmuteAccount(ctx context.Context, name string) error
 	MuteUntil(ctx context.Context, name string) (time.Time, error)
 	AddAudit(ctx context.Context, e AuditEntry) error
+	// ClaimWorldBossReward 原子登記世界 Boss 領獎（worldboss.go）：同一場同一帳號只領一次，
+	// 同一 IP 最多 maxPerIP 個帳號（0 = 不限）；回傳 false 表示已領過或超 IP 上限，唔好派獎
+	ClaimWorldBossReward(ctx context.Context, c WorldBossClaim, maxPerIP int) (bool, error)
 	ListAudit(ctx context.Context, limit int) ([]AuditEntry, error)
 	// Backup 用 VACUUM INTO 快照到 dir 并保留 keep 份（backup.go）
 	Backup(ctx context.Context, dir string, keep int) (string, error)

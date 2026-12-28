@@ -79,6 +79,7 @@ type entity struct {
 	stall            *vendorStall // 摆着的摊位（vendor.go，CHAR_WORKSTREETVENDOR 1 / 2）
 	buying           *entity      // 正在看谁的摊位（CHAR_WORKSTREETVENDOR 3）
 	warOut           bool         // 家族对战里倒下 / 逃跑过，等着被送出场（fmwar.go）
+	worldBoss        bool         // 世界 Boss 實體（worldboss.go）：點佢 / 走到佢身上開打
 	gm               bool         // 账号在 World.GMs 里（上线时定）
 	account          string       // 登录账号名（GM 的 /setpw、/setsecret 用）
 	ip               string       // 来源 IP（GM /banip 用）
@@ -139,6 +140,11 @@ type World struct {
 	GMs map[string]bool
 	// Rules 是 config.yaml 的 rules（rules.go），开机时设定，之后只读
 	Rules Rules
+	// Boss 是 config.yaml 的 worldBoss（worldboss.go），开机时设定，之后只读；
+	// boss 是全服共用的管理器（ShareWorldBoss），bossEnt 是这条线上的 Boss 实体
+	Boss    BossConfig
+	boss    *WorldBoss
+	bossEnt *entity
 	// panics 是 safe 拦下的 panic 次数
 	panics    atomic.Int64
 	gmReplyTx string            // 最近一条 GM 指令的回应（审计 result 用，只在世界协程读写）
@@ -171,7 +177,8 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 	w := &World{game: game, db: db, log: log, cmds: make(chan func(), 1024),
 		floors: map[int]map[int]*entity{}, players: map[int]*entity{}, now: time.Now,
 		rnd: rand.New(rand.NewPCG(uint64(seed), 1)), saves: make(chan func(), 4096), started: time.Now(),
-		quizzes: map[int]*quizState{}, wake: make(chan struct{}, 1), Rules: DefaultRules()}
+		quizzes: map[int]*quizState{}, wake: make(chan struct{}, 1), Rules: DefaultRules(), Boss: DefaultBossConfig()}
+	w.boss = &WorldBoss{worlds: []*World{w}}
 
 	w.fam = NewFamilies(db, log)
 	go func() {
@@ -259,6 +266,7 @@ func (w *World) Run(ctx context.Context) {
 		case <-busTick.C:
 			w.safe(w.tickBuses)
 		case <-clock.C:
+			w.safe(w.tickWorldBoss)
 			w.safe(w.updateTimeMen)
 			w.safe(w.sweepGround)
 			w.safe(w.tickPlayers)
@@ -390,6 +398,9 @@ func (w *World) Enter(c store.Character, cl Client) {
 			cl.Send(&proto.GmMenu{Items: w.gmMenuItems()})
 		}
 		w.eventLoginNotice(e)
+		if snap := w.boss.activeSnapshot(); snap != nil {
+			cl.Send(snap) // 世界 Boss 在場：上線即刻見到橫額同位置
+		}
 		w.log.Info("上线", "char", e.name, "floor", e.floor, "x", e.x, "y", e.y, "gm", e.gm)
 	})
 }
@@ -584,6 +595,13 @@ func (w *World) Talk(charID, npcID int) {
 			if max(abs(n.x-p.x), abs(n.y-p.y)) <= 1 {
 				w.face(p, n)
 				w.petTalk(p, n, "")
+			}
+			return
+		}
+		if n != nil && n.worldBoss { // 世界 Boss：2 格內點佢開打（worldboss.go）
+			if max(abs(n.x-p.x), abs(n.y-p.y)) <= 2 {
+				w.face(p, n)
+				w.bossBattle(p)
 			}
 			return
 		}
