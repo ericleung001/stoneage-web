@@ -58,12 +58,13 @@ export interface Settings {
   showExp: boolean;    // 系统菜单「经验显示」：打完在聊天栏写得到的经验（menu.cpp 经验开关）
   names: boolean;      // F11：头顶名字（nameOverTheHeadFlag；原版预设关，这里预设开）
   mapArt: boolean;     // 地图窗口与小地图用地块 / 建筑的图画（实景），关掉是平均色的色块
+  smoothScale: boolean; // 畫面平滑縮放（背景圖插值放大），關掉係銳利像素模式
 }
 
 const DEFAULTS: Settings = {
   chatLines: 6, chatColor: 0, voice: 3, bgmVolume: 15, bgmPitches: {}, seVolume: 15,
   stereo: true, mute: false, smoothCursor: false, hideOthers: false, autoBattle: false, quickBattle: false, minimap: false,
-  showExp: true, names: true, mapArt: true,
+  showExp: true, names: true, mapArt: true, smoothScale: true,
 };
 const KEY = "sa.settings";
 
@@ -734,13 +735,16 @@ export class Menus {
 
   // systemWndNo 6：滑鼠设定。正常 = 原版游戏光标；平滑 = 系统光标（原版说明"两色的滑鼠游标，反应较快"）
   private mouseWnd() {
-    const wx = (800 - 3 * 64) / 2, wy = (600 - 4 * 48) / 2;
-    this.frameWnd(wx, wy, 3, 4, CG.WND_TITLE_MOUSE);
+    const wx = (800 - 3 * 64) / 2, wy = (600 - 5 * 48) / 2;
+    this.frameWnd(wx, wy, 3, 5, CG.WND_TITLE_MOUSE);
     const x = wx + 38;
     let y = wy + 56;
     this.ui.text(x, y, "◆  游标设定  ◆", FONT.YELLOW); y += 40;
     if (this.item(x, y, settings.smoothCursor ? "     平  滑     " : "     正  常     ", "mouse-mode")) { settings.smoothCursor = !settings.smoothCursor; this.changed(); }
     if (this.ui.hovered("mouse-mode")) this.ui.bottomLine = settings.smoothCursor ? "普通的滑鼠游标。" : "两色的滑鼠游标，反应较快。";
+    y += 40;
+    if (this.item(x, y, settings.smoothScale ? "     平  滑     " : "     锐  利     ", "scale-mode")) { settings.smoothScale = !settings.smoothScale; this.changed(); }
+    if (this.ui.hovered("scale-mode")) this.ui.bottomLine = settings.smoothScale ? "画面平滑缩放：背景图放大时插值，不起格。" : "画面锐利缩放：像素边缘分明。";
     y += 40;
     if (this.item(x, y, "    回上一页    ", "mouse-back", FONT.AQUA)) this.go("main");
   }

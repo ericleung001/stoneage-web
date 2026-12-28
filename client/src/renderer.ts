@@ -28,8 +28,9 @@ in vec2 aPos; out vec2 vUv;
 void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0., 1.); }`;
 // 场景纹理在 FBO 里 v=0 是逻辑座标的下缘（场景着色器把 y 翻过来画），所以 vUv 不必再翻
 const FS_BLIT = `#version 300 es
-precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uSize;
+precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uSize; uniform float uSmooth;
 void main(){
+  if (uSmooth > 0.5) { o = vec4(texture(uTex, vUv).rgb, 1.); return; } // 平滑模式：雙線性/三線性插值，背景圖放大唔起格
   vec2 p = vUv * uSize;
   vec2 seam = floor(p + 0.5);
   vec2 d = max(fwidth(p), vec2(1e-5));
@@ -52,7 +53,8 @@ export class Renderer {
   private palette: Texture | null = null;
   private fbo: WebGLFramebuffer;      // 800×600 的离屏场景
   private scene: WebGLTexture;
-  private blit: { p: WebGLProgram; vao: WebGLVertexArrayObject; uTex: WebGLUniformLocation | null; uSize: WebGLUniformLocation | null };
+  private blit: { p: WebGLProgram; vao: WebGLVertexArrayObject; uTex: WebGLUniformLocation | null; uSize: WebGLUniformLocation | null; uSmooth: WebGLUniformLocation | null };
+  smooth = true; // 平滑縮放（預設開）：背景/地圖放大時插值；關掉係原本嘅銳利像素模式（設定入面可切換）
   paletteA = 0;
   paletteB = 0;
   paletteMix = 0;
@@ -103,7 +105,7 @@ export class Renderer {
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 8, 0);
     gl.bindVertexArray(null);
-    return { p, vao, uTex: gl.getUniformLocation(p, "uTex"), uSize: gl.getUniformLocation(p, "uSize") };
+    return { p, vao, uTex: gl.getUniformLocation(p, "uTex"), uSize: gl.getUniformLocation(p, "uSize"), uSmooth: gl.getUniformLocation(p, "uSmooth") };
   }
 
   /** 编译着色器，查好 uniform 位置，建一个绑着顶点缓冲的 VAO（之后每次绘制不必再查、再设定顶点格式） */
@@ -179,8 +181,10 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
     const shrink = gl.canvas.width < SCENE_W || gl.canvas.height < SCENE_H;
-    if (shrink) gl.generateMipmap(gl.TEXTURE_2D); // 只有缩小时才做；没有 mipmap 时不能用 mipmap 过滤（纹理不完整会采样成黑色）
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, shrink ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    // 平滑模式放大都要 mipmap 先唔會閃（texture() 會按導數揀 mip 層）；銳利模式只有縮小時先做
+    if (shrink || this.smooth) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, shrink || this.smooth ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.uniform1f(this.blit.uSmooth, this.smooth ? 1 : 0);
     gl.uniform1i(this.blit.uTex, 0);
     gl.uniform2f(this.blit.uSize, SCENE_W, SCENE_H);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
