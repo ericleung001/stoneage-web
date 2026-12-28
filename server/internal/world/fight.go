@@ -46,6 +46,8 @@ type battleRoom struct {
 	field int                                    // 战斗背景（加入的人用同一张）
 	// pvp 是玩家对玩家（BATTLE_TYPE_P_vs_P，duel.go）；charaLost：已经有玩家倒下（BATTLE_FLG_CHARALOST，之后逃跑就要扣 DP）
 	pvp, charaLost bool
+	arena          *arenaMatch // PvP 擂台場次（arena.go）；arenaDraw 是逾時/同歸於盡和局
+	arenaDraw      bool
 	watchers       []*entity // 观战的人（watch.go）：收 BattleStart / BattleTurn / BattleJoin / BattleEnd，不在场上
 	// onDone 在整场战斗结束时叫一次（贏 / 輸 / 全逃 / 下線都算；世界 Boss 靠佢結算血量，worldboss.go）
 	onDone   func()
@@ -590,6 +592,17 @@ func (w *World) afterMemberTurn(e *entity, ev []battle.Event) {
 
 // endBattle 结算这场战斗的每个玩家，最后以队长的结果调用 onEnd。
 func (w *World) endBattle(room *battleRoom, win int) {
+	if room.arena != nil && win >= 0 {
+		alive := [2]bool{}
+		for _, m := range room.members {
+			if room.b.F[m.fight.slot].Alive() {
+				alive[m.fight.slot/battle.SideOffset] = true
+			}
+		}
+		if !alive[0] && !alive[1] {
+			room.arenaDraw = true
+		}
+	}
 	if room.timer != nil {
 		room.timer.Stop()
 	}
@@ -663,6 +676,18 @@ func (w *World) endMember(e *entity, win int) string {
 	}
 	res.Level = c.Level
 	e.client.Send(res)
+	if ft.room.arena != nil {
+		outcome := "lose"
+		switch {
+		case ft.room.arenaDraw:
+			outcome = "draw"
+		case p.Escaped:
+			outcome = "forfeit"
+		case res.Result == "win":
+			outcome = "win"
+		}
+		w.arenaRecord(ft.room, e, outcome)
+	}
 	if pvp {
 		w.duelResult(e, ft)
 		if p.HP <= 0 || p.Escaped {
@@ -909,6 +934,9 @@ func (w *World) abandonBattle(e *entity) {
 		return
 	}
 	room := ft.room
+	if room.arena != nil {
+		w.arenaRecord(room, e, "forfeit")
+	}
 	if room.pvp {
 		// CHAR_logout：决斗中下线 = BATTLE_EscapeDpSend（扣 DP 的 2 成给对方还站着的人平分），DP 马上记上
 		w.duelEscape(room, e)

@@ -42,7 +42,8 @@
     "PartyListing": [["id", "int"], ["leaderId", "int"], ["leaderName", "string"], ["leaderLevel", "int"],
       ["purpose", "string"], ["minLevel", "int"], ["maxLevel", "int"], ["members", "int"], ["floorName", "string"],
       ["expiresIn", "int"], ["mine", "bool"], ["applied", "bool"]],
-    "PartyApplicant": [["charId", "int"], ["name", "string"], ["level", "int"], ["floorName", "string"], ["sameFloor", "bool"]]
+    "PartyApplicant": [["charId", "int"], ["name", "string"], ["level", "int"], ["floorName", "string"], ["sameFloor", "bool"]],
+    "ArenaReward": [["id", "string"], ["name", "string"], ["cost", "int"], ["gold", "int"], ["item", "int"], ["count", "int"]]
   },
   "c2s": {
     "SetFlags": [["flags", "int"]],
@@ -61,6 +62,9 @@
     "BattleHelp": [["on", "bool"]],
     "JoinBattle": [],
     "Duel": [],
+    "ArenaJoin": [["mode", "string"]],
+    "ArenaLeave": [],
+    "ArenaRedeem": [["reward", "string"], ["nonce", "string"]],
     "Register": [["account", "string"], ["password", "string"], ["secret", "string"]],
     "ResetPassword": [["account", "string"], ["secret", "string"], ["password", "string"]],
     "AccountInfoReq": [],
@@ -122,6 +126,7 @@
 
 
     "DuelResult": [["delta", "int"], ["dp", "int"]],
+    "ArenaState": [["open", "bool"], ["mode", "string"], ["queued", "bool"], ["queueSize", "int"], ["points", "int"], ["dailyEarned", "int"], ["dailyCap", "int"], ["nextStart", "int"], ["endsAt", "int"], ["message", "string"], ["rewards", "ArenaReward[]"]],
     "FamilyMsg": [["text", "string"]],
     "FamilyStatus": [["index", "int"], ["name", "string"], ["duty", "int"], ["channel", "int"], ["sprite", "int"]],
     "ObjFamily": [["id", "int"], ["family", "string"]],

@@ -697,6 +697,12 @@ func (s *session) handleWorld(m proto.Message) {
 		w.PetMail(id, m.Index, m.Pet, m.Item, m.Text)
 	case *proto.Duel:
 		w.Duel(id)
+	case *proto.ArenaJoin:
+		w.ArenaJoin(id, m.Mode)
+	case *proto.ArenaLeave:
+		w.ArenaLeave(id)
+	case *proto.ArenaRedeem:
+		w.ArenaRedeem(id, m.Reward, m.Nonce)
 	case *proto.Family:
 		w.Family(id, m.Text)
 	case *proto.SetFlags:

@@ -51,6 +51,7 @@ type Config struct {
 	Rules               RulesConfig  `yaml:"rules"`     // 游戏规则（world.Rules）
 	Events              EventsConfig `yaml:"events"`    // 限时活动（world.EventDef，activity.go）
 	WorldBoss           BossConfig   `yaml:"worldBoss"` // 世界 Boss（world.BossConfig）
+	PvpArena            ArenaConfig  `yaml:"pvpArena"`  // PvP 擂台（world.ArenaConfig）
 }
 
 // EventsConfig 是 config.yaml 的 events：排程时段内经验 / 掉落倍率叠在 rules 的
@@ -255,11 +256,77 @@ type LineGroup struct {
 	Lines []string `yaml:"lines"`
 }
 
+// ArenaConfig 是 config.yaml 的 pvpArena（PvP 擂台，world/arena.go）。
+type ArenaConfig struct {
+	Enabled        bool                `yaml:"enabled"`
+	Start          string              `yaml:"start"`       // 香港時間 HH:MM
+	DurationMin    int                 `yaml:"durationMin"` // 開放分鐘
+	Rotation       []string            `yaml:"rotation"`    // 按日輪換模式 [1v1, 5v5]
+	WinPoints      int                 `yaml:"winPoints"`
+	LosePoints     int                 `yaml:"losePoints"`
+	DrawPoints     int                 `yaml:"drawPoints"`
+	ForfeitPoints  int                 `yaml:"forfeitPoints"`
+	DailyCap       int                 `yaml:"dailyCap"` // 每日參與分上限，0 不限
+	MinLevel       int                 `yaml:"minLevel"`
+	SameIPPerMatch int                 `yaml:"sameIPPerMatch"` // 一場容許幾個同 IP 帳號，0 不限（對手永遠不准同 IP）
+	MatchMaxMin    int                 `yaml:"matchMaxMin"`    // 一場最長分鐘，逾時和局
+	Rewards        []ArenaRewardConfig `yaml:"rewards"`
+}
+
+type ArenaRewardConfig struct {
+	ID    string `yaml:"id"`
+	Name  string `yaml:"name"`
+	Cost  int    `yaml:"cost"`
+	Gold  int    `yaml:"gold"`
+	Item  int    `yaml:"item"` // 道具編號，0 只給石幣
+	Count int    `yaml:"count"`
+}
+
+func arenaConfig(c world.ArenaConfig) ArenaConfig {
+	out := ArenaConfig{Enabled: c.Enabled, Start: c.Start, DurationMin: c.DurationMin, Rotation: c.Rotation,
+		WinPoints: c.WinPoints, LosePoints: c.LosePoints, DrawPoints: c.DrawPoints, ForfeitPoints: c.ForfeitPts,
+		DailyCap: c.DailyCap, MinLevel: c.MinLevel, SameIPPerMatch: c.SameIPPerMatch, MatchMaxMin: c.MatchMaxMin}
+	for _, r := range c.Rewards {
+		out.Rewards = append(out.Rewards, ArenaRewardConfig(r))
+	}
+	return out
+}
+
+func (c ArenaConfig) world() (world.ArenaConfig, error) {
+	if c.DurationMin < 1 || c.DurationMin > 24*60 || c.MatchMaxMin < 1 || c.MatchMaxMin > 24*60 {
+		return world.ArenaConfig{}, errors.New("pvpArena.durationMin / matchMaxMin 要在 1..1440")
+	}
+	if c.WinPoints < 0 || c.LosePoints < 0 || c.DrawPoints < 0 || c.ForfeitPoints < 0 || c.DailyCap < 0 || c.MinLevel < 0 || c.SameIPPerMatch < 0 {
+		return world.ArenaConfig{}, errors.New("pvpArena 分數/上限/等級不能是負數")
+	}
+	parts := strings.Split(c.Start, ":")
+	if len(parts) != 2 {
+		return world.ArenaConfig{}, errors.New("pvpArena.start 要是 HH:MM（香港時間）")
+	}
+	for _, m := range c.Rotation {
+		if m != "1v1" && m != "5v5" {
+			return world.ArenaConfig{}, fmt.Errorf("pvpArena.rotation 只支援 1v1 / 5v5：%q", m)
+		}
+	}
+	seen := map[string]bool{}
+	out := world.ArenaConfig{Enabled: c.Enabled, Start: c.Start, DurationMin: c.DurationMin, Rotation: c.Rotation,
+		WinPoints: c.WinPoints, LosePoints: c.LosePoints, DrawPoints: c.DrawPoints, ForfeitPts: c.ForfeitPoints,
+		DailyCap: c.DailyCap, MinLevel: c.MinLevel, SameIPPerMatch: c.SameIPPerMatch, MatchMaxMin: c.MatchMaxMin}
+	for _, r := range c.Rewards {
+		if r.ID == "" || r.Cost <= 0 || r.Gold < 0 || r.Item < 0 || r.Count < 0 || seen[r.ID] {
+			return world.ArenaConfig{}, fmt.Errorf("pvpArena.rewards 有誤（id 不可重複、cost 要正數）：%+v", r)
+		}
+		seen[r.ID] = true
+		out.Rewards = append(out.Rewards, world.ArenaReward(r))
+	}
+	return out, nil
+}
+
 func defaultConfig() Config {
 	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client",
 		Groups: []LineGroup{{Name: "石器时代", Lines: []string{"一线", "二线", "三线"}}},
 		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules()),
-		Events: EventsConfig{Timezone: "Asia/Hong_Kong"}, WorldBoss: bossConfig(world.DefaultBossConfig())}
+		Events: EventsConfig{Timezone: "Asia/Hong_Kong"}, WorldBoss: bossConfig(world.DefaultBossConfig()), PvpArena: arenaConfig(world.DefaultArenaConfig())}
 }
 
 // findConfig 先找当前目录的 config.yaml，再找执行档上一层（bin/ 的上一层就是 h5/）。
@@ -433,6 +500,9 @@ func loadConfig() (Config, string, error) {
 		return cfg, path, err
 	}
 	if _, err := cfg.WorldBoss.world(); err != nil {
+		return cfg, path, err
+	}
+	if _, err := cfg.PvpArena.world(); err != nil {
 		return cfg, path, err
 	}
 	return cfg, path, nil

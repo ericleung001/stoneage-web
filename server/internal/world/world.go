@@ -145,6 +145,9 @@ type World struct {
 	Boss    BossConfig
 	boss    *WorldBoss
 	bossEnt *entity
+	// Arena 是 PvP 擂台設定（arena.go），開機時由 config 設定，之後只讀；arena 是運行狀態
+	Arena ArenaConfig
+	arena arenaState
 	// panics 是 safe 拦下的 panic 次数
 	panics    atomic.Int64
 	gmReplyTx string            // 最近一条 GM 指令的回应（审计 result 用，只在世界协程读写）
@@ -177,7 +180,7 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 	w := &World{game: game, db: db, log: log, cmds: make(chan func(), 1024),
 		floors: map[int]map[int]*entity{}, players: map[int]*entity{}, now: time.Now,
 		rnd: rand.New(rand.NewPCG(uint64(seed), 1)), saves: make(chan func(), 4096), started: time.Now(),
-		quizzes: map[int]*quizState{}, wake: make(chan struct{}, 1), Rules: DefaultRules(), Boss: DefaultBossConfig()}
+		quizzes: map[int]*quizState{}, wake: make(chan struct{}, 1), Rules: DefaultRules(), Boss: DefaultBossConfig(), Arena: DefaultArenaConfig()}
 	w.boss = &WorldBoss{worlds: []*World{w}}
 
 	w.fam = NewFamilies(db, log)
@@ -272,6 +275,7 @@ func (w *World) Run(ctx context.Context) {
 			w.safe(w.tickPlayers)
 			w.safe(w.tickWars)
 			w.safe(w.tickEvents)
+			w.safe(w.tickArena)
 		}
 	}
 }
@@ -468,6 +472,7 @@ func (w *World) Leave(charID int, cl Client) {
 }
 
 func (w *World) leave(e *entity) {
+	w.arenaDequeue(e)
 	w.abandonBattle(e)
 	w.cancelTrade(e)
 	w.vendorClear(e)

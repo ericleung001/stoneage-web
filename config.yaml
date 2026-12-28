@@ -114,3 +114,23 @@ worldBoss:
   killItem: 0               # 擊殺獎道具編號（0 = 無；有寫就取代參與獎道具）
   minDamage: 1              # 參與獎傷害門檻（成隊傷害計俾每個入場成員；0 = 入場就算）
   maxRewardPerIP: 2         # 同 IP 同場最多領獎帳號數（0 = 預設 2，-1 = 不限）
+
+# PvP 擂台：每晚香港時間定時開放，1v1/5v5 按日輪換，系統選單「PvP 擂台」排隊。
+# 勝負和都派參與分（同日重複對手打折、每日上限、同 IP 限制），可在擂台頁兌換獎勵。
+pvpArena:
+  enabled: true
+  start: "21:00"        # 香港時間
+  durationMin: 60       # 開放 60 分鐘
+  rotation: [1v1, 5v5]  # 按香港日期輪換
+  winPoints: 30
+  losePoints: 10
+  drawPoints: 15
+  forfeitPoints: 5      # 逃跑/斷線棄權
+  dailyCap: 200         # 每日參與分上限，0 不限
+  minLevel: 1
+  sameIPPerMatch: 1     # 一場容許幾個同 IP 帳號（0 不限；對手永遠不准同 IP）
+  matchMaxMin: 20       # 一場最長分鐘，逾時和局
+  rewards:
+    - {id: gold10k, name: 石幣 10000, cost: 100, gold: 10000}
+    - {id: gold60k, name: 石幣 60000, cost: 500, gold: 60000}
+    # 道具獎勵例子：- {id: item1, name: 某道具, cost: 200, item: 1234, count: 1}

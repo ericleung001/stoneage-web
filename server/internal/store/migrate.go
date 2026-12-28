@@ -90,6 +90,28 @@ var versionedMigrations = []versionedMigration{
 		}
 		return nil
 	}},
+	{5, "PvP擂台積分台賬", func(ctx context.Context, tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`CREATE TABLE IF NOT EXISTS arena_points (
+				char_id INTEGER PRIMARY KEY REFERENCES characters(id),
+				balance INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)`,
+			`CREATE TABLE IF NOT EXISTS arena_ledger (
+				id INTEGER PRIMARY KEY, match_id TEXT NOT NULL, char_id INTEGER NOT NULL REFERENCES characters(id),
+				account_id INTEGER NOT NULL DEFAULT 0, day TEXT NOT NULL, points INTEGER NOT NULL,
+				result TEXT NOT NULL DEFAULT '', opponent_key TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+				UNIQUE(match_id, char_id))`,
+			`CREATE INDEX IF NOT EXISTS arena_ledger_char_day ON arena_ledger(char_id, day)`,
+			`CREATE TABLE IF NOT EXISTS arena_redemptions (
+				id INTEGER PRIMARY KEY, char_id INTEGER NOT NULL REFERENCES characters(id),
+				reward_id TEXT NOT NULL, cost INTEGER NOT NULL, nonce TEXT NOT NULL, created_at INTEGER NOT NULL,
+				UNIQUE(char_id, nonce))`,
+		} {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
 }
 
 // wrapLegacyCredentials 把旧版原值存的 MD5 密码/安全码再包一层 Argon2id（credential.go），
