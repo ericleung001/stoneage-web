@@ -47,12 +47,16 @@ func TestOfflineCalcCapAndRate(t *testing.T) {
 		t.Fatalf("1 小时应有经验/石币/宠物经验：%+v", oneHour)
 	}
 	// 效率减半（预设 0.5 对 1.0）：经验约一半
-	full := w.Rules
-	full.OfflineRate = 1
-	saved := w.Rules
-	w.Rules = full
-	oneHourFull := w.offlineCalc(rec, base+3600)
-	w.Rules = saved
+	// 換 Rules 要經 w.Do 喺世界協程入面做，唔好同 Run 讀 Rules 撞（-race）
+	var oneHourFull offlineGain
+	w.Do(func() {
+		saved := w.Rules
+		full := saved
+		full.OfflineRate = 1
+		w.Rules = full
+		oneHourFull = w.offlineCalc(rec, base+3600)
+		w.Rules = saved
+	})
 	if oneHourFull.Exp < oneHour.Exp*2-1 || oneHourFull.Exp > oneHour.Exp*2+1 {
 		t.Fatalf("效率 1.0 应约为 0.5 的两倍：0.5=%d 1.0=%d", oneHour.Exp, oneHourFull.Exp)
 	}
