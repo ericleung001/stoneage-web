@@ -10,6 +10,7 @@
 
 import { FONT, boxColor, type Ui } from "./ui.ts";
 import { VIEW_W, viewOx } from "./viewport.ts";
+import { GuideWindow } from "./guide.ts";
 
 const CG = {
   LEFT: 28553, MENU: 26101, CARD: 26103, PARTY: 26105, TRADE: 26234, FAMILY: 26237, VENDOR: 35227, MAIL_LAMP: 26107,
@@ -56,6 +57,7 @@ export class FieldPanel {
   private host: PanelHost;
   private pushAt = 0;
   etcOpen = false;          // menuBtn：游戏设定窗口
+  readonly guide = new GuideWindow(); // 新手指南（guide.ts）：左上入口钮 + 第一次进游戏的提示横额
   private channelPage = false; // 频道开关（替换掉主窗口）
   private pendingFs = false;   // etcSwitchChangeFlag
   constructor(host: PanelHost) { this.host = host; }
@@ -71,6 +73,7 @@ export class FieldPanel {
 
   frame(rects: [number, number, number, number][]) {
     if (this.pendingFs && performance.now() - this.pushAt >= PUSH_WAIT) { this.pendingFs = false; this.pushAt = performance.now(); this.host.setEtc(this.host.etc()); }
+    if (this.guide.open) { this.guide.frameWindow(this.host.ui, rects); return; } // 指南开着时只画它，关掉后顶栏照常回来
     if (this.etcOpen) this.etcWindow(rects);
     if (this.host.hidden() || this.etcOpen) return;
     const ui = this.host.ui, h = this.host, RX = rx();
@@ -120,6 +123,7 @@ export class FieldPanel {
     tip("fp-help", "任务查询。");
     if (btn(CG.ACT, RX + 68, 32, "fp-act")) h.actions();
     tip("fp-act", "人物的各种动作。");
+    this.guide.frameEntry(ui); // 左上「新手指南」入口 + 第一次的提示横额（不挡操作）
   }
 
   /** 游戏设定（etcSwitch）：MakeWindowDisp(16, 16, 3, 5)，每行 (x + 20, y + 26 + 30i)，值在 x + 105，关闭钮在 (x + 96, 216) */
