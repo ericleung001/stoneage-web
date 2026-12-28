@@ -46,6 +46,8 @@ type Rules struct {
 	OfflineRate       float64
 	OfflineMinMinutes int
 	OfflineMaxItems   int
+	// Rewards 是每日登入獎勵設定（rewards.go）：開關、重置時區（預設香港）、獎勵表
+	Rewards RewardConfig
 }
 
 // DefaultRules 是原版的规则，另外经验共享预设开着。
@@ -54,7 +56,7 @@ func DefaultRules() Rules {
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
 		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: 1, BattleSpeed: 1, EnemyGuardRate: 0.5,
-		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12}
+		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig()}
 }
 
 // scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。战斗结算走 World.scaleExp（activity.go），

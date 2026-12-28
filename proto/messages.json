@@ -98,6 +98,9 @@
     "GmCommand": [["text", "string"]],
     "GmListReq": [["kind", "string"]],
     "QuestReq": [],
+    "RewardReq": [],
+    "RewardClaim": [],
+    "GiftRedeem": [["code", "string"]],
     "GmDetailReq": [["kind", "string"], ["id", "int"]],
     "Logout": [],
     "OfflineSet": [["on", "bool"]]
@@ -107,6 +110,7 @@
     "GmMenu": [["items", "GmItem[]"]],
     "GmList": [["kind", "string"], ["entries", "GmEntry[]"]],
     "QuestLog": [["quests", "QuestEntry[]"], ["available", "QuestEntry[]"]],
+    "RewardStatus": [["enabled", "bool"], ["claimed", "bool"], ["streak", "int"], ["day", "int"], ["cycle", "int"], ["today", "string"], ["rewards", "string[]"], ["message", "string"]],
     "GmDetail": [["kind", "string"], ["id", "int"], ["image", "int"], ["lines", "string[]"]],
 
 

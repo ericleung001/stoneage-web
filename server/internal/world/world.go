@@ -90,6 +90,7 @@ type entity struct {
 	chatTokens       float64      // 说话的令牌桶（chatBurst 满、每秒回 chatPerSecond），刷屏的句子直接丢掉
 	chatAt           time.Time
 	dbAt             time.Time // 上次在世界协程里替它同步查库（传言板、强者表）的时间：刷太快就不理，免得卡住所有人
+	rewardAt         time.Time // 上次查 / 领每日獎勵的時間（rewards.go 限速）
 
 	fight        *fight             // 战斗中
 	window       *npcWindow         // 打开中的 NPC 窗口
