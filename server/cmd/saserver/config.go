@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,7 +20,7 @@ import (
 
 // 文件里的相对路径都以 config.yaml 所在的目录为准。
 type Config struct {
-	Warnings []string `yaml:"-"` // 读设定时发现的问题（写错层级、不认得的项目），开机时记进日志
+	Warnings []string    `yaml:"-"`       // 读设定时发现的问题（写错层级、不认得的项目），开机时记进日志
 	Addr     string      `yaml:"addr"`    // 监听地址
 	Data     string      `yaml:"data"`    // 原版 gmsv 数据（含 map/ 与 npc/）
 	DB       string      `yaml:"db"`      // SQLite 数据库文件
@@ -29,9 +31,16 @@ type Config struct {
 	Groups   []LineGroup `yaml:"groups"`  // 大区与线路
 	TLSCert  string      `yaml:"tlsCert"` // 给了就用 HTTPS / WSS（PEM 证书与私钥；对外时账号密码才不是明文）
 	TLSKey   string      `yaml:"tlsKey"`
-	Log      string      `yaml:"log"`      // 日志等级：debug / info / warn / error
-	MaxChars int         `yaml:"maxChars"` // 每个账号的角色位（原版 2）
-	Rules    RulesConfig `yaml:"rules"`    // 游戏规则（world.Rules）
+	// AllowInsecure 允许对外监听又没有 TLS 时照样启动（账号密码明文）。只该在前面有做 TLS 的反向代理、
+	// 或只在内网/VPN 里跑时才开；预设关，对外没 TLS 直接拒绝启动，免得忘了配证书就裸奔
+	AllowInsecure bool `yaml:"allowInsecure"`
+	// TrustedProxies 是受信任的反向代理 IP/CIDR：只有对端在里面才看 X-Forwarded-For 取玩家真 IP（限速用）
+	TrustedProxies []string    `yaml:"trustedProxies"`
+	MaxConns       int         `yaml:"maxConns"`      // 同时连线数上限（还没登录的也算），0 用预设 2000
+	MaxConnsPerIP  int         `yaml:"maxConnsPerIP"` // 每个 IP 的同时连线数上限，0 用预设 50
+	Log            string      `yaml:"log"`           // 日志等级：debug / info / warn / error
+	MaxChars       int         `yaml:"maxChars"`      // 每个账号的角色位（原版 2）
+	Rules          RulesConfig `yaml:"rules"`         // 游戏规则（world.Rules）
 }
 
 // RulesConfig 是 config.yaml 的 rules，对应 world.Rules（时间都以秒为单位）。没写的项目用原版的值。
@@ -169,6 +178,39 @@ func checkKeys(b []byte, file string, cfg *Config) error {
 	return nil
 }
 
+// isLoopbackAddr 判断监听地址是不是只在本机（127.0.0.1 / ::1 / localhost）。
+// 空主机名（:8800、0.0.0.0）是所有网卡，不算本机；认不出的主机名保守当对外。
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
+// checkNetwork 检查对外监听的 TLS、连线上限与受信任代理设定，写错就拒绝启动。
+func (c Config) checkNetwork() error {
+	if !isLoopbackAddr(c.Addr) && c.TLSCert == "" && !c.AllowInsecure {
+		return fmt.Errorf("addr %s 是对外监听但没有 TLS：账号密码会明文传输。请配 tlsCert/tlsKey，"+
+			"或只监听 127.0.0.1 再用反向代理对外；真的确定要明文对外（例如代理在另一台机器做 TLS）才写 allowInsecure: true", c.Addr)
+	}
+	if c.MaxConns < 0 || c.MaxConnsPerIP < 0 {
+		return errors.New("maxConns / maxConnsPerIP 不能是负数（0 用预设值）")
+	}
+	for _, s := range c.TrustedProxies {
+		if _, err := netip.ParsePrefix(strings.TrimSpace(s)); err != nil {
+			if _, err := netip.ParseAddr(strings.TrimSpace(s)); err != nil {
+				return fmt.Errorf("trustedProxies 的 %q 不是 IP 或 CIDR", s)
+			}
+		}
+	}
+	return nil
+}
+
 func loadConfig() (Config, string, error) {
 	cfg := defaultConfig()
 	path, err := findConfig()
@@ -198,6 +240,9 @@ func loadConfig() (Config, string, error) {
 	}
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return cfg, path, errors.New("tlsCert 与 tlsKey 要一起给")
+	}
+	if err := cfg.checkNetwork(); err != nil {
+		return cfg, path, err
 	}
 
 	if len(cfg.Groups) == 0 {

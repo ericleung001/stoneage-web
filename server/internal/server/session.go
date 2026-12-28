@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"sync"
@@ -59,10 +60,25 @@ type Server struct {
 	MaxChars int
 	// GMs 是 config.yaml 的 gms（小写）：这些账号名保留给管理员，还没注册的不让别人注册走
 	GMs map[string]bool
+	// MaxConns / MaxConnsPerIP 是同时连线数上限（config.yaml 同名项目），0 用预设（见 connlimit.go）
+	MaxConns      int
+	MaxConnsPerIP int
+	// TrustedProxies 是受信任的反向代理网段（config.yaml trustedProxies）：只有对端在里面才看 X-Forwarded-For
+	TrustedProxies []netip.Prefix
 
 	mu     sync.Mutex
 	online map[int64]*session // 角色 ID → 当前在线的会话（跨线路唯一）
 	limit  *authLimiter       // 登录 / 注册的限速（懒建）
+	conns  *connLimiter       // 连线数上限（懒建）
+}
+
+func (s *Server) connLimit() *connLimiter {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conns == nil {
+		s.conns = newConnLimiter(s.MaxConns, s.MaxConnsPerIP)
+	}
+	return s.conns
 }
 
 func (s *Server) limiter() *authLimiter {
@@ -100,14 +116,22 @@ func (s *Server) line(id int) *Line {
 
 // ServeHTTP 处理 /ws 的 WebSocket 升级。
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r, s.TrustedProxies)
+	// 握手前先占位：还没登录的连线也算数，免得大量空连线把内存吃光
+	if !s.connLimit().acquire(ip) {
+		s.Log.Warn("连线数已达上限，拒绝新连线", "ip", ip)
+		http.Error(w, "服务器繁忙，请稍后再试", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.connLimit().release(ip)
 	// permessage-deflate：服务端送的 JSON（地图、宠物栏、道具栏）压完只剩两三成；浏览器都支持，不支持的会退回不压
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.Origins, CompressionMode: websocket.CompressionContextTakeover})
 	if err != nil {
 		return
 	}
 	conn.SetReadLimit(maxMsgBytes)
-	sess := &session{srv: s, conn: conn, out: make(chan []byte, sendQueue), log: s.Log.With("remote", r.RemoteAddr),
-		ip: remoteIP(r.RemoteAddr), done: make(chan struct{})}
+	sess := &session{srv: s, conn: conn, out: make(chan []byte, sendQueue), log: s.Log.With("remote", r.RemoteAddr, "ip", ip),
+		ip: ip, done: make(chan struct{})}
 	sess.run(r.Context())
 }
 

@@ -30,6 +30,13 @@ export function trafficRates() {
 }
 
 /** 服务端 session.Kick 用的关闭码（StatusPolicyViolation）：在别处登录、被 GM 踢、送得太快……这种不自动重连 */
+/** ?debug 印消息前先遮掉凭据栏位（密码 MD5、安全码、登录令牌），免得贴日志时连账号一起贴出去 */
+export function redactForLog(m: object): object {
+  const out: Record<string, unknown> = { ...(m as Record<string, unknown>) };
+  for (const k of ["password", "secret", "token", "old"]) if (k in out) out[k] = "***";
+  return out;
+}
+
 export const CLOSE_KICKED = 1008;
 /** 看门狗判定断线（自订的关闭码） */
 export const CLOSE_WATCHDOG = 4000;

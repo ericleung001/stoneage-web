@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"sa/server/internal/data"
@@ -60,7 +60,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// SIGINT（Ctrl-C）与 SIGTERM（systemd / Docker stop）都要走同一条优雅停机、存档的路
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
@@ -100,15 +101,22 @@ func main() {
 			log.Warn("GM 账号还没注册（别人注册不了这个名字，请尽快自己注册）", "account", name)
 		}
 	}
-	if host, _, _ := net.SplitHostPort(cfg.Addr); host != "127.0.0.1" && host != "localhost" && host != "::1" {
+	if !isLoopbackAddr(cfg.Addr) {
 		if cfg.TLSCert == "" {
-			log.Warn("对外监听而且没有 TLS：账号密码会明文传输", "addr", cfg.Addr)
+			// loadConfig 已经挡下没写 allowInsecure 的情况，能走到这里是管理员明确开的
+			log.Warn("对外监听而且没有 TLS（allowInsecure）：账号密码会明文传输，确定前面有代理做 TLS", "addr", cfg.Addr)
 		}
 		if len(gms) > 0 {
 			log.Warn("对外监听时请确认 GM 账号用的是强密码", "gms", cfg.GMs)
 		}
 	}
-	mux.Handle("/ws", &server.Server{Lines: lines, Store: db, Log: log, Origins: cfg.Origins, MaxChars: cfg.MaxChars, GMs: gms})
+	trusted, err := server.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		log.Error("trustedProxies 设定不对", "err", err)
+		os.Exit(1)
+	}
+	mux.Handle("/ws", &server.Server{Lines: lines, Store: db, Log: log, Origins: cfg.Origins, MaxChars: cfg.MaxChars, GMs: gms,
+		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, TrustedProxies: trusted})
 
 	mux.Handle("/assets/", gzipped(http.StripPrefix("/assets/", http.FileServer(noListing{http.Dir(cfg.Assets)}))))
 	// 客户端页面与脚本要求每次校验（no-cache），改完代码刷新即生效；资源文件不变，交给浏览器缓存
