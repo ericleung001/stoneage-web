@@ -6,6 +6,7 @@
 //   · 追踪的编号按角色存 localStorage sa.quest.track.<角色名>。
 
 import type { QuestEntry } from "./proto.gen.ts";
+import { rightX } from "./viewport.ts";
 import { FONT, measure, type Ui } from "./ui.ts";
 
 export interface QuestHost {
@@ -85,10 +86,10 @@ export class QuestWindow {
     let y = top;
     for (const q of this.tracking().slice(0, HUD_MAX)) {
       const t = `◆ ${q.name}`;
-      ui.text(792 - measure(t), y, t, FONT.YELLOW); y += 17;
+      ui.text(rightX(8) - measure(t), y, t, FONT.YELLOW); y += 17;
       if (q.hint) { // 提示只列第一个 NPC（全部在任务窗口里）
         const [first, ...rest] = q.hint.split("、"), h = `→ ${first}${rest.length ? " …" : ""}`;
-        ui.text(792 - measure(h), y, h, FONT.AQUA); y += 17;
+        ui.text(rightX(8) - measure(h), y, h, FONT.AQUA); y += 17;
       }
     }
   }

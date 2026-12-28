@@ -16,7 +16,7 @@ function playback(riderHP: number, mountHP: number, { speed = 100, quick = false
     root: "data:,",
     quick: () => quick,
     assets: { anim: () => ({ actions }), tile: () => null, image: () => null },
-    ui: { texts, image: () => {}, box: () => {}, text: () => false },
+    ui: { texts, image: () => {}, box: () => {}, text: () => false, withOrigin: (_ox: number, fn: () => unknown) => fn() },
     names: () => false,
     chat: (message: string) => chat.push(message),
     finish: (end: S2CBattleEnd) => finishes.push(end),

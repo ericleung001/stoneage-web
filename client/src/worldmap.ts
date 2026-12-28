@@ -11,6 +11,7 @@
 // 缩小画上去（物件按深度排序、盖过地块），和离线渲染的整张地图一样；图还没解码好的格子先用平均色的菱形。
 
 import type { Assets } from "./assets.ts";
+import { viewOx } from "./viewport.ts";
 import type { Field, FloorView } from "./field.ts";
 import { FONT, measure, type Ui } from "./ui.ts";
 import { settings, saveSettings } from "./menus.ts";
@@ -249,14 +250,15 @@ export class MapWindow {
   /** 按住拖动：像素位移换成格子位移（px = (X+Y)s、py = (Y−X)·0.75s 的反算） */
   private pan(ui: Ui, view: FloorView) {
     const m = ui.mouse;
-    const inside = m.x >= MAP_X && m.x < MAP_X + MAP_W && m.y >= MAP_Y && m.y < MAP_Y + MAP_H;
+    const mx = m.x - viewOx(); // mouse 真座標 → 800 窗口座標
+    const inside = mx >= MAP_X && mx < MAP_X + MAP_W && m.y >= MAP_Y && m.y < MAP_Y + MAP_H;
     if (m.clicked && inside) this.pressInside = true; // clicked 在按下的那一帧为真（按下与放开可能在同一帧内，看 down 会漏掉）
     if (!m.down && this.pressInside) { // 放开：没拖动过就是点格子 → 走过去（只对自己这一层）
       this.pressInside = false;
       const f = this.host.field();
       if (!this.dragged && inside && f && view.floor === f.floor) {
         const s = ZOOMS[this.zoom], hy = s * 0.75;
-        const a = (m.x - MAP_X - MAP_W / 2) / s, b = (m.y - MAP_Y - MAP_H / 2) / hy; // a = dx + dy、b = dy − dx
+        const a = (mx - MAP_X - MAP_W / 2) / s, b = (m.y - MAP_Y - MAP_H / 2) / hy; // a = dx + dy、b = dy − dx
         const gx = Math.round(this.cx + (a - b) / 2), gy = Math.round(this.cy + (a + b) / 2);
         // 点到的格子不能走（墙、物件）就找 3 格内最近的能走的格子
         let best: [number, number] | null = null, bd = 99;
@@ -269,7 +271,7 @@ export class MapWindow {
     }
     if (m.down && (this.drag || inside)) {
       if (this.drag) {
-        const dpx = m.x - this.drag.x, dpy = m.y - this.drag.y;
+        const dpx = mx - this.drag.x, dpy = m.y - this.drag.y;
         if (dpx || dpy) {
           const s = ZOOMS[this.zoom], hy = s * 0.75;
           const a = dpx / s, b = dpy / hy;
@@ -278,7 +280,7 @@ export class MapWindow {
           this.follow = false; this.dragged = true;
         }
       }
-      this.drag = { x: m.x, y: m.y };
+      this.drag = { x: mx, y: m.y };
     } else { this.drag = null; this.dragged = false; }
   }
 
@@ -446,7 +448,7 @@ export class MapWindow {
     const ctx = this.marks.getContext("2d")!;
     ctx.clearRect(0, 0, MAP_W, MAP_H);
     const s = ZOOMS[this.zoom], hy = s * 0.75, now = performance.now();
-    const m = this.host.ui.mouse, mx0 = m.x - MAP_X, my0 = m.y - MAP_Y;
+    const m = this.host.ui.mouse, mx0 = m.x - viewOx() - MAP_X, my0 = m.y - MAP_Y;
     let hover: { px: number; py: number; name: string; d: number } | null = null;
     this.hoverNpc = "";
     const npcs = f.npcList(view.floor) ?? [];

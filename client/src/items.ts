@@ -11,6 +11,7 @@
 //   宠物页没有咒术钮与金钱。拖到宠物身上或双击宠物装备就装上（lssproto_PetItemEquip_send，骑着的宠物"骑宠不可装装备！"）。
 
 import type { InvItem, PetInfo, PetSkill, S2CInventory } from "./proto.gen.ts";
+import { viewOx } from "./viewport.ts";
 import { FONT, InputBox, boxColor, measure, wrapBytes, type Ui } from "./ui.ts";
 import { ANIM, findAction } from "./assets.ts";
 
@@ -304,7 +305,7 @@ export class ItemWindow {
     const onPet = pet !== undefined && this.held >= 0 && this.held < PET_ITEM_SLOTS;
     const h = onPet ? pet.items.find((i) => i.slot === this.held) : this.held >= 0 ? this.item(this.held) : undefined;
     if (h) {
-      ui.image(h.image, ui.mouse.x, ui.mouse.y);
+      ui.image(h.image, ui.mouse.x - viewOx(), ui.mouse.y); // mouse 真座標，image 加 originX
       if (ui.mouse.rightClicked) this.held = -1;
       else if (ui.mouse.clicked && !ui.overUi()) {
         const slot = this.held;

@@ -17,7 +17,7 @@ function capture(ok: boolean, random: number) {
     root: "data:,",
     quick: () => false,
     assets: { anim: () => ({ actions }), tile: () => null, image: () => null },
-    ui: { texts: [], image: () => {}, box: () => {}, text: () => false },
+    ui: { texts: [], image: () => {}, box: () => {}, text: () => false, withOrigin: (_ox: number, fn: () => unknown) => fn() },
     names: () => false,
     chat: () => {},
     finish: () => {},

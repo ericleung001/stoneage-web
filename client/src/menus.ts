@@ -8,6 +8,7 @@
 
 import type { PartyMember, S2CAccountInfo, S2CNpcWindow, S2CPets, S2CStatus, S2CVendorList, VendorEntry } from "./proto.gen.ts";
 import { FONT, SYS, measure, type Ui, InputBox } from "./ui.ts";
+import { viewOx } from "./viewport.ts";
 import { ItemWindow } from "./items.ts";
 import { TradeWindow } from "./trade.ts";
 import { ActionWindow } from "./actions.ts";
@@ -337,8 +338,8 @@ export class Menus {
   // （原版 800 模式下贴在左边，右侧露空），这里再补画一次铺满 800。
   private taskBar() {
     const ui = this.ui, TASK_BAR_X = 320, TASK_BAR_Y = 588;
-    ui.image(CG.TASK_BAR_BACK, TASK_BAR_X, TASK_BAR_Y);
-    ui.image(CG.TASK_BAR_BACK, TASK_BAR_X + 160, TASK_BAR_Y);
+    // 闊螢幕：底圖每 160 像素平鋪成個視口闊（800 座標 -ox..800+ox），按鈕保持置中
+    for (let bx = TASK_BAR_X - 480; bx < 800 + viewOx(); bx += 160) ui.image(CG.TASK_BAR_BACK, bx, TASK_BAR_Y);
     const x = TASK_BAR_X, y = TASK_BAR_Y;
     const btn = (num: number, dx: number, on: boolean, id: string) => ui.image(num + (on ? 1 : 0), x + dx, y, id) && ui.clicked(id);
     const todo = (name: string) => this.host.chat(`${name}功能尚未开放。`, FONT.RED);
