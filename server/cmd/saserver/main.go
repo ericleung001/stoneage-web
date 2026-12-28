@@ -117,6 +117,10 @@ func main() {
 		log.Info("限时活动", "timezone", eventLoc.String(), "events", names)
 	}
 
+	// 移動／戰鬥速度：全部線共用管理器，GM /speed 逐線調節，存 kv 跨重啟；
+	// 預設用 rules.walkSpeed / battleSpeed（預設 1.5）
+	speeds := world.NewSpeedManager(db, log, rules.WalkSpeed, rules.BattleSpeed)
+
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
 	var lines []*server.Line
 	var wg sync.WaitGroup
@@ -146,6 +150,7 @@ func main() {
 				boss = w.WorldBossManager()
 			}
 			w.ShareWorldBoss(boss)
+			speeds.Register(id, gname+n, w)
 			lines = append(lines, &server.Line{ID: id, Group: gname, Name: n, World: w})
 			wg.Add(1)
 			go func() { w.Run(ctx); wg.Done() }()

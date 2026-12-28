@@ -52,8 +52,8 @@ var gmMenu = []proto.GmItem{
 	{Group: "角色", Cmd: "/luck", Name: "设定运气", Args: []string{"运气"}, Kinds: []string{"opt:1|2|3|4|5"}, Defaults: []string{"5"}, Hint: "影响会心、捕获等（原版每个游戏日重抽）"},
 	{Group: "角色", Cmd: "/hp", Name: "设定耐久力", Args: []string{"HP"}, Kinds: []string{""}, Defaults: []string{"1"}, Hint: "现在的 HP（不超过最大值），测补血用"},
 	{Group: "角色", Cmd: "/mp", Name: "设定气力", Args: []string{"MP"}, Kinds: []string{""}, Defaults: []string{"0"}, Hint: "现在的 MP（不超过最大值）"},
-	{Group: "角色", Cmd: "/bspeed", Name: "战斗加速", Args: []string{"倍数"}, Kinds: []string{""}, Defaults: []string{"3"},
-		Hint: "战斗演出快慢（0.25..16，1 是原版，推荐 3），下一场战斗生效；改 config.yaml 的 rules.battleSpeed 可永久固定"},
+	{Group: "角色", Cmd: "/bspeed", Name: "战斗加速", Args: []string{"倍数"}, Kinds: []string{""}, Defaults: []string{"1.5"},
+		Hint: "本線戰鬥演出快慢（0.5..3，預設 1.5），下一場戰鬥生效，持久化；逐線調節用 /speed"},
 	{Group: "角色", Cmd: "/sprite", Name: "切换形象", Args: []string{"形象号"}, Kinds: []string{""}, Defaults: []string{"100700"},
 		Hint: "立刻换外观，周围的人马上看到（100000..106200）。100700-100819 段保留骑乘，其它段会失去骑乘"},
 	{Group: "角色", Cmd: "/heal", Name: "全部回复", Hint: "自己与宠物的 HP、MP 回满"},
@@ -84,6 +84,10 @@ var gmMenu = []proto.GmItem{
 	{Group: "其他", Cmd: "/event", Name: "任务旗标", Args: []string{"编号", "设成"}, Kinds: []string{"", "opt:done|now|clear"}, Defaults: []string{"", "done"}, Hint: "done 做完、now 进行中、clear 清掉"},
 	{Group: "其他", Cmd: "/fm", Name: "家族资料", Args: []string{"项目", "数值"}, Kinds: []string{"opt:fame|fill|manor|gold", ""}, Defaults: []string{"fame", "1000"},
 		Hint: "冒险声望、补满假族人、占有庄园（0 起，-1 放掉）、共同帐户"},
+	{Group: "管理", Cmd: "/speed", Name: "速度狀態", Args: []string{"動作"}, Kinds: []string{"opt:status"}, Defaults: []string{"status"},
+		Hint: "列出全部線嘅移動／戰鬥速度倍率"},
+	{Group: "管理", Cmd: "/speed", Name: "調節速度", Args: []string{"線", "種類", "倍率"}, Kinds: []string{"opt:1|2|3|all", "opt:walk|battle|both", ""}, Defaults: []string{"all", "both", "1.5"},
+		Hint: "逐線調移動（walk）／戰鬥（battle）速度 0.5..3，預設 1.5；移動即時生效、戰鬥下一場生效，持久化跨重啟，入審計"},
 	{Group: "管理", Cmd: "/who", Name: "在线玩家", Hint: "列出这条线路上的玩家与所在楼层"},
 	{Group: "管理", Cmd: "/look", Name: "查看玩家", Args: []string{"角色"}, Kinds: []string{"player"}, Hint: "等级、位置、HP、石币、声望、DP、宠物"},
 	{Group: "管理", Cmd: "/mute", Name: "禁言", Args: []string{"角色", "分钟"}, Kinds: []string{"player", ""}, Defaults: []string{"", "10"}, Hint: "这段时间不能说话；0 分钟是解除。持久化，重登也还在（最多 43200 分钟 = 30 天）"},
@@ -340,18 +344,30 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 			n++
 		}
 		reply("在线 %d 人：%s", n, b.String())
-	case "/bspeed": // /bspeed 倍数：战斗演出速度（0.25..16），下一场战斗生效
+	case "/speed": // /speed [status] | <線|all> <walk|battle|both> <倍率> | <倍率>（speed.go；審計由 gmCommand 包一層記）
+		reply("%s", w.gmSpeed(f[1:]))
+	case "/bspeed": // /bspeed 倍数：本線戰鬥演出速度（0.5..3），下一場戰鬥生效，持久化
 		if len(f) < 2 {
 			bad = true
 			return usage()
 		}
 		v, err := strconv.ParseFloat(f[1], 64)
-		if err != nil || v < 0.25 || v > 16 {
+		if err != nil {
 			bad = true
 			return usage()
 		}
-		w.Rules.BattleSpeed = v
-		reply("战斗演出速度设为 %g 倍（下一场战斗生效）", v)
+		if w.speeds != nil {
+			if _, err := w.speeds.Set(w.LineID, "battle", v); err != nil {
+				reply("%s", err.Error())
+				return true
+			}
+		} else if _, ok := clampSpeed(v); !ok {
+			reply("倍率要在 %g..%g", SpeedMin, SpeedMax)
+			return true
+		} else {
+			w.applySpeed(LineSpeed{Walk: w.walkSpeed(), Battle: v})
+		}
+		reply("本線戰鬥演出速度設為 %g 倍（下一場戰鬥生效）", v)
 	case "/sprite": // /sprite 形象号：改存档里的形象并广播，不用重登
 		n := num(1, 100000, 106200)
 		if bad {
