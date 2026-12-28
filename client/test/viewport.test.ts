@@ -85,3 +85,20 @@ test("parseInset：px 字串解析，垃圾值回 0", () => {
   assert.equal(parseInset(null), 0);
   assert.equal(parseInset("-5px"), 0);
 });
+
+import { loginLayout, logicalWidthFor as lwf, stageRectFor as srf } from "../src/viewport.ts";
+test("每畫面模式：登入/遊戲 wide 擴闊、選角/創角 4:3 固定 800", () => {
+  assert.ok(Math.abs(lwf(1920, 1080, "wide") - 1066.67) < 0.01);
+  assert.equal(lwf(1920, 1080, "4:3"), 800);
+  assert.equal(lwf(3440, 1440, "4:3"), 800);
+  const r = srf(1920, 1080, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0, "4:3");
+  assert.equal(r.logicalW, 800); assert.equal(r.cssH, 1080); assert.equal(r.cssW, 1440); // 4:3 置中留邊
+  assert.equal(r.left, 240);
+});
+test("登入佈局：闊屏兩欄、窄屏單欄面板唔擋表單", () => {
+  const w = loginLayout(1067);
+  assert.equal(w.wide, true); assert.ok(w.leftX + w.leftW < w.panelX); assert.ok(w.panelX + w.panelW <= 1067);
+  const n = loginLayout(800);
+  assert.equal(n.wide, false); assert.ok(n.leftX >= 0 && n.leftX + n.leftW <= 800);
+  assert.ok(n.panelY >= 420);
+});

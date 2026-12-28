@@ -11,7 +11,7 @@ import type { Connection } from "./net.ts";
 import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
-import { VIEW_W } from "./viewport.ts";
+import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -51,6 +51,8 @@ export interface App {
 }
 
 export interface Screen {
+  /** 視口模式：選角/創角固定 4:3，登入/遊戲闊螢幕（main.ts go() 套用） */
+  viewportMode?: ViewportMode;
   enter?(): void;
   leave?(): void;
   frame(now: number): void;
@@ -69,6 +71,9 @@ export class LoginScreen implements Screen {
   private fields: InputBox[] = [];
   // 记住我（H5 新增）：勾了的话登录后浏览器留着服务端发的令牌（authtoken.ts），下次打开自动登录；预设照上次
   private remember = rememberedToken() !== null;
+  private rememberAccount = true; // 只記帳號名（sa-account），永遠唔記密碼
+  private panel: "announce" | "tutorial" = "announce";
+  private panelOpen = false; // 窄屏公告/教學覆蓋面板（闊屏常駐右欄）
   private active = false;  // 这个画面还开着（自动登录 / 重连的循环看它决定要不要继续）
   private status = "";     // 自动登录 / 重新连接中的提示，开着时登录页的输入框藏起来
   private cancelled = false;
@@ -81,8 +86,8 @@ export class LoginScreen implements Screen {
 
   enter() {
     this.active = true;
-    this.id = new InputBox(this.app.canvas, 456, 154, 92, 16, { maxLength: 16 });
-    this.pass = new InputBox(this.app.canvas, 456, 194, 92, 16, { password: true, maxLength: 64 });
+    this.id = new InputBox(this.app.canvas, 0, 0, 200, 24, { maxLength: 16, anchored: true, placeholder: "账号" });
+    this.pass = new InputBox(this.app.canvas, 0, 0, 200, 24, { password: true, maxLength: 64, anchored: true, placeholder: "密码" });
     for (const box of [this.id, this.pass]) box.el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); if (box === this.id) this.pass.focus(); else this.submit("Login"); }
       if (e.key === "Tab") { e.preventDefault(); (box === this.id ? this.pass : this.id).focus(); }
@@ -169,8 +174,9 @@ export class LoginScreen implements Screen {
     const ui = this.app.ui;
     const labels = LANGS.map((l) => l.label);
     const w = labels.reduce((a, t) => a + measure(t), 0) + 34;
-    const x = 800 - w - 10, y = 10;
-    ui.box(x - 8, y - 4, 790, y + 20, "rgba(0,0,0,0.55)", true);
+    const x = VIEW_W - w - 18, y = 12;
+    ui.box(x - 10, y - 5, VIEW_W - 8, y + 21, "rgba(20,14,8,0.72)", true);
+    ui.box(x - 10, y - 5, VIEW_W - 8, y + 21, "#c8a060", false);
     let cx = x;
     LANGS.forEach((l, i) => {
       const on = getLang() === l.id;
@@ -181,40 +187,128 @@ export class LoginScreen implements Screen {
     });
   }
 
+  /** 木牌按鈕（真座標，origin 0 區段內用） */
+  private woodButton(x: number, y: number, w: number, h: number, label: string, id: string, enabled = true): boolean {
+    const ui = this.app.ui;
+    const hover = enabled && ui.hovered(id);
+    ui.box(x, y, x + w, y + h, enabled ? (hover ? "#8a5a2b" : "#6f4520") : "#4a4038", true);
+    ui.box(x, y, x + w, y + h, "#e6c078", false);
+    ui.box(x + 3, y + 3, x + w - 3, y + h - 3, "rgba(0,0,0,0.35)", false);
+    const tw = measure(label, 16);
+    ui.text(x + (w - tw) / 2, y + (h - 16) / 2, label, enabled ? FONT.YELLOW : FONT.GRAY, undefined, 16);
+    if (!enabled) return false;
+    ui.hitBox(x, y, x + w, y + h, id, false);
+    return ui.clicked(id);
+  }
+
+  /** 右欄公告/教學面板（我哋自己寫嘅通用文字，經 i18n 顯示轉換） */
+  private infoPanel(x: number, y: number, w: number, h: number) {
+    const ui = this.app.ui;
+    ui.box(x, y, x + w, y + h, "rgba(12,10,8,0.82)", true);
+    ui.box(x, y, x + w, y + h, "#c8a060", false);
+    ui.box(x, y, x + w, y + 38, "rgba(111,69,32,0.9)", true);
+    const title = this.panel === "announce" ? "公告" : "新手教程";
+    ui.text(x + 18, y + 10, title, FONT.YELLOW, undefined, 18);
+    if (!loginLayout(VIEW_W).wide && this.woodButton(x + w - 76, y + 6, 64, 26, "关闭", "panel-close")) this.panelOpen = false;
+    const lines: [string, string[]][] = this.panel === "announce" ? [
+      ["欢迎来到石器时代", ["使用账号与密码登录；新玩家请先注册账号。", "注册时填写的安全码可用于找回密码，请妥善保存。"]],
+      ["操作提示", ["电脑：鼠标点击移动，右键取消或拾取。", "手机/平板：可用虚拟摇杆与动作按钮（设定中可开关）。", "语言可在右上角切换繁体中文 / 简体中文。"]],
+    ] : [
+      ["电脑全屏", ["按浏览器全屏键或把窗口最大化，画面会自动填满宽屏。"]],
+      ["Android 全屏", ["用浏览器菜单「加到主画面」，再从主画面图标打开。", "横放手机可获得更宽的游戏画面。"]],
+      ["iOS 全屏", ["Safari 分享按钮 →「加到主画面」，再从主画面图标打开。", "横放并收起工具栏，底部按钮会避开安全区。"]],
+    ];
+    let cy = y + 56;
+    for (const [head, body] of lines) {
+      if (cy > y + h - 30) break;
+      ui.text(x + 18, cy, head, FONT.AQUA, undefined, 16); cy += 26;
+      for (const line of body) {
+        // 按面板闊度粗略折行（全角約 14px）
+        const max = Math.max(10, Math.floor((w - 36) / 14));
+        for (let i = 0; i < line.length; i += max) {
+          if (cy > y + h - 24) break;
+          ui.text(x + 18, cy, line.slice(i, i + max), FONT.WHITE); cy += 22;
+        }
+      }
+      cy += 12;
+    }
+  }
+
   frame() {
     const ui = this.app.ui;
-    ui.coverImage(CG.ID_PASS); // 背景 cover 填滿闊螢幕唔變形，面板置中
+    ui.coverImage(CG.ID_PASS); // 既有登入背景 cover 填滿，唔變形
+    ui.withOrigin(0, () => {
+      // 海報式暗角襯底，令左右兩欄文字可讀
+      ui.box(0, 0, VIEW_W, 600, "rgba(10,16,10,0.28)", true);
+      const L = loginLayout(VIEW_W);
+      const formY = L.wide ? 196 : 150;
+      // 標題（我哋自己嘅文字排版，唔用任何第三方標誌/美術）
+      ui.text(L.leftX + 3, 43, "STONEAGE", "#201408", undefined, 40);
+      ui.text(L.leftX, 40, "STONEAGE", FONT.YELLOW, undefined, 40);
+      ui.text(L.leftX + 3, 93, "石器时代", "#201408", undefined, 38);
+      ui.text(L.leftX, 90, "石器时代", FONT.WHITE, undefined, 38);
+      if (this.status) {
+        this.showInputs(false);
+        ui.box(L.leftX, formY, L.leftX + L.leftW, formY + 120, "rgba(43,28,16,0.92)", true);
+        ui.box(L.leftX, formY, L.leftX + L.leftW, formY + 120, "#c8a060", false);
+        ui.text(L.leftX + (L.leftW - measure(this.status)) / 2, formY + 34, this.status, FONT.YELLOW);
+        if (this.woodButton(L.leftX + L.leftW / 2 - 60, formY + 68, 120, 34, "取　消", "auto-cancel")) { this.cancelled = true; this.app.disconnect(); }
+        ui.bottomLine = this.opts.reconnect ? "按取消回到登录画面。" : "用记住的登录进入游戏，按取消改用密码。";
+      } else if (this.dialog) {
+        // 對話框喺下面 dialogFrame 畫（800 置中座標）
+      } else {
+        this.showInputs(true);
+        // 木牌登入表單
+        const fx = L.leftX, fw = L.leftW;
+        ui.box(fx, formY, fx + fw, formY + 178, "rgba(74,48,24,0.94)", true);
+        ui.box(fx, formY, fx + fw, formY + 178, "#e6c078", false);
+        ui.box(fx + 6, formY + 6, fx + fw - 6, formY + 172, "rgba(0,0,0,0.35)", false);
+        const labelW = 64, inputX = fx + 20 + labelW, inputW = fw - 40 - labelW;
+        ui.text(fx + 20, formY + 24, "账号", FONT.WHITE, undefined, 16);
+        ui.text(fx + 20, formY + 66, "密码", FONT.WHITE, undefined, 16);
+        for (const [box, iy] of [[this.id, formY + 18], [this.pass, formY + 60]] as const) {
+          ui.box(inputX, iy, inputX + inputW, iy + 30, "rgba(255,248,230,0.92)", true);
+          ui.box(inputX, iy, inputX + inputW, iy + 30, "#8a5a2b", false);
+          box.setRect(inputX + 8, iy + 4, inputW - 16, 22);
+          box.el.placeholder = getLang() === "zh-Hant" ? (box === this.id ? "帳號" : "密碼") : (box === this.id ? "账号" : "密码");
+          box.el.style.color = "#2b1c10"; box.el.style.textShadow = "none"; box.el.style.caretColor = "#2b1c10";
+        }
+        if (ui.hitBox(inputX, formY + 18, inputX + inputW, formY + 48, "id", false) && ui.clicked("id")) this.id.focus();
+        if (ui.hitBox(inputX, formY + 60, inputX + inputW, formY + 90, "pass", false) && ui.clicked("pass")) this.pass.focus();
+        const bw = (fw - 52) / 2;
+        if (this.app.registrationClosed) {
+          this.woodButton(fx + 20, formY + 106, bw, 40, "注册暂时关闭", "register-closed", false);
+        } else if (this.woodButton(fx + 20, formY + 106, bw, 40, "注　册", "register")) this.openDialog("register");
+        if (ui.hovered("register")) ui.bottomLine = "填写账号、密码与安全码注册新账号。";
+        if (this.woodButton(fx + 32 + bw, formY + 106, bw, 40, "登　录", "ok")) this.submit("Login");
+        if (ui.hovered("ok")) ui.bottomLine = "进入游戏。";
+        const rem = `${this.remember ? "■" : "□"} 记住我`;
+        if (ui.textButton(fx + 20, formY + 156, rem, FONT.WHITE, "remember")) this.toggleRemember();
+        if (ui.hovered("remember")) ui.bottomLine = this.remember && rememberedToken() ? "取消就忘掉记住的登录（换别的帐号时用）。" : "这台电脑下次打开时自动登录（30 天）；公用电脑不要勾。";
+        // 提示橫額 + 輔助按鈕行
+        const hy = formY + 192;
+        ui.box(fx, hy, fx + fw, hy + 30, "rgba(12,10,8,0.72)", true);
+        ui.box(fx, hy, fx + fw, hy + 30, "#c8a060", false);
+        const hint = "提示：安全码用于找回密码，请记好。";
+        ui.text(fx + (fw - measure(hint)) / 2, hy + 8, hint, FONT.YELLOW);
+        const aux: [string, string, () => void][] = [
+          [`${this.rememberAccount ? "■" : "□"} 记住账号`, "remember-account", () => { this.rememberAccount = !this.rememberAccount; if (!this.rememberAccount) { try { localStorage.removeItem("sa-account"); } catch {} } }],
+          ["忘记密码", "reset", () => this.openDialog("reset")],
+          ["公告", "aux-announce", () => { this.panel = "announce"; this.panelOpen = true; }],
+          ["新手教程", "aux-tutorial", () => { this.panel = "tutorial"; this.panelOpen = true; }],
+        ];
+        const aw = (fw - 36) / 4;
+        aux.forEach(([label, id, fn], i) => {
+          if (this.woodButton(fx + i * (aw + 12), hy + 42, aw, 34, label, id)) fn();
+        });
+        if (ui.hovered("reset")) ui.bottomLine = "用注册时填的安全码重设密码。";
+        if (ui.hovered("remember-account")) ui.bottomLine = "只记住账号名，不会记住密码。";
+      }
+      if (L.wide) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
+      else if (this.panelOpen && !this.dialog && !this.status) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
+    });
     this.langSelector();
-    if (this.status) {
-      ui.text(502 - measure(this.status) / 2, 194, this.status, FONT.YELLOW);
-      if (ui.textButton(502 - measure("取　消") / 2, 224, "取　消", FONT.AQUA, "auto-cancel")) { this.cancelled = true; this.app.disconnect(); }
-      ui.bottomLine = this.opts.reconnect ? "按取消回到登录画面。" : "用记住的登录进入游戏，按取消改用密码。";
-      return;
-    }
-    if (this.dialog) { this.dialogFrame(); return; }
-    // 输入框所在的木框，点击时把焦点给对应输入框
-    if (ui.hitBox(452, 150, 552, 172, "id", false) && ui.clicked("id")) this.id.focus();
-    if (ui.hitBox(452, 190, 552, 212, "pass", false) && ui.clicked("pass")) this.pass.focus();
-    // OK / Quit：悬停时显示原版的高亮图（两张图共用同一个锚点）
-    const ok = ui.hitBox(400, 296, 480, 395, "ok", false), quit = ui.hitBox(495, 310, 575, 390, "quit", false);
-    if (ok) { ui.image(CG.ID_PASS_OK, 401, 306); ui.bottomLine = "进入游戏。"; }
-    if (quit) { ui.image(CG.ID_PASS_QUIT, 401, 306); ui.bottomLine = "结束游戏。"; }
-    if (ui.clicked("ok")) this.submit("Login");
-    if (ui.clicked("quit")) { this.id.value = ""; this.pass.value = ""; this.id.focus(); }
-    // H5 新增：原版账号由官网注册，这里提供注册与找回密码的入口
-    // 两个连结在账号 / 密码木框（x 452..552，中心 502）正下方居中，各占一行
-    const cx = 502;
-    const rem = `${this.remember ? "■" : "□"} 记住我`;
-    if (ui.textButton(cx - measure(rem) / 2, 224, rem, FONT.WHITE, "remember")) this.toggleRemember();
-    if (ui.hovered("remember")) ui.bottomLine = this.remember && rememberedToken() ? "取消就忘掉记住的登录（换别的帐号时用）。" : "这台电脑下次打开时自动登录（30 天）；公用电脑不要勾。";
-    if (this.app.registrationClosed) {
-      ui.text(cx - measure("注册暂时关闭") / 2, 246, "注册暂时关闭", FONT.GRAY);
-    } else {
-      if (ui.textButton(cx - measure("注册新账号") / 2, 246, "注册新账号", FONT.YELLOW, "register")) this.openDialog("register");
-      if (ui.hovered("register")) ui.bottomLine = "填写账号、密码与安全码注册新账号。";
-    }
-    if (ui.textButton(cx - measure("找回密码") / 2, 268, "找回密码", FONT.AQUA, "reset")) this.openDialog("reset");
-    if (ui.hovered("reset")) ui.bottomLine = "用注册时填的安全码重设密码。";
+    if (this.dialog) this.dialogFrame();
   }
 
   // ---------------- 注册 / 找回密码对话框 ----------------
@@ -300,7 +394,7 @@ export class LoginScreen implements Screen {
         if (!r.ok) { this.say(r.message); return; }
         this.closeDialog();
         this.id.value = account; this.pass.value = "";
-        try { localStorage.setItem("sa-account", account); } catch {}
+        try { if (this.rememberAccount) localStorage.setItem("sa-account", account); else localStorage.removeItem("sa-account"); } catch {}
         this.keepToken(account, r.token, false);
         const list = await net.once("ServerList");
         this.app.groups = list.groups;
@@ -338,7 +432,7 @@ export class LoginScreen implements Screen {
       net.send({ t: kind, account, password, remember: this.remember }); // 明文经 WSS 送出，服务端只存 Argon2id 杂凑
       const r = await net.once("AuthResult");
       if (!r.ok) { this.app.message(r.message); return; }
-      try { localStorage.setItem("sa-account", account); } catch {}
+      try { if (this.rememberAccount) localStorage.setItem("sa-account", account); else localStorage.removeItem("sa-account"); } catch {}
       this.keepToken(account, r.token, r.remember);
       const list = await net.once("ServerList");
       this.app.groups = list.groups;
@@ -426,6 +520,7 @@ function num(ui: Ui, x: number, y: number, v: number, width: number) {
 let charPage = 0;
 
 export class CharSelectScreen implements Screen {
+  readonly viewportMode = "4:3" as const; // 選角/創角唔改，用返 4:3
   private app: App;
   constructor(app: App) { this.app = app; }
 
@@ -488,6 +583,7 @@ const SEL_HIT = [[-32, -56, 63, 65], [-21, -72, 42, 88], [-19, -78, 38, 94], [-2
 interface MakeState { body: number; color: number[]; dir: number[]; }
 
 export class MakeSelectScreen implements Screen {
+  readonly viewportMode = "4:3" as const; // 選角/創角唔改，用返 4:3
   private app: App;
   private state: MakeState;
   private actors: Actor[];
@@ -552,6 +648,7 @@ const ATTR_HINTS = ["地属性。与水属性的对手战斗时较为有利。",
   "火属性。与风属性的对手战斗时较为有利。", "风属性。与地属性的对手战斗时较为有利。"];
 
 export class MakeEditScreen implements Screen {
+  readonly viewportMode = "4:3" as const; // 選角/創角唔改，用返 4:3
   private app: App;
   private make: MakeState;
   private st: EditState;
@@ -643,6 +740,7 @@ const TOWN_TEXT = [
 ];
 
 export class HomeTownScreen implements Screen {
+  readonly viewportMode = "4:3" as const; // 選角/創角唔改，用返 4:3
   private app: App;
   private make: MakeState;
   private st: EditState;

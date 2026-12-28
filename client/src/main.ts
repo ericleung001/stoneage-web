@@ -10,7 +10,7 @@ import { Renderer } from "./renderer.ts";
 import { LineScreen, CharSelectScreen, LoginScreen, type App, type Screen, CG } from "./screens.ts";
 import { FONT, FONT_FAMILY, FONT_SIZE, InputBox, Mouse, Ui, drawOverlay, fitOverlay, fitView, measure } from "./ui.ts";
 import { display } from "./i18n.ts";
-import { VIEW_W, parseInset, rightX, setViewWidth, stageRectFor, viewOx, type SafeInsets } from "./viewport.ts";
+import { VIEW_W, parseInset, rightX, setViewWidth, stageRectFor, viewOx, type SafeInsets, type ViewportMode } from "./viewport.ts";
 import { FONT_PAL, Menus, saveSettings, settings } from "./menus.ts";
 import { ACTION_KEYS } from "./actions.ts";
 import { ETC, FieldPanel } from "./fieldpanel.ts";
@@ -63,13 +63,14 @@ function readInsets(w: number, h: number) {
     bottom: parseInset(cs.getPropertyValue("--sa-bottom")), left: parseInset(cs.getPropertyValue("--sa-left")),
   };
 }
+let viewportMode: ViewportMode = "wide"; // 登入/遊戲闊螢幕；選角/創角 go() 時切 4:3
 function layoutStage() {
   const vv = visualViewport;
   const w = vv?.width ?? innerWidth, h = vv?.height ?? innerHeight;
   readInsets(w, h);
   // 舞台喺扣走 safe-area 嘅可用範圍置中：底行避開 home indicator / Safari 工具列；
   // vv offset 處理軟鍵盤彈出時 iOS 移位，鍵盤開住舞台縮到鍵盤上面可見範圍
-  const r = stageRectFor(w, h, insets, vv?.offsetLeft ?? 0, vv?.offsetTop ?? 0);
+  const r = stageRectFor(w, h, insets, vv?.offsetLeft ?? 0, vv?.offsetTop ?? 0, viewportMode);
   setViewWidth(r.logicalW);
   stage.style.width = `${r.cssW}px`;
   stage.style.height = `${r.cssH}px`;
@@ -485,7 +486,7 @@ const app: App = {
   },
   disconnect() { const c = app.net; app.net = null; c?.close(); },
   go(s: Screen) {
-    screen.leave?.(); screen = s; s.enter?.();
+    screen.leave?.(); screen = s; viewportMode = s.viewportMode ?? "wide"; layoutStage(); s.enter?.();
     audio.ambientFrame([], 0); // 离开地图画面（登出、断线）：海浪、风声等循环的环境音停掉，不然在选人物画面还一直响
     // 选人物的画面放 BGM 2（login.cpp 1672），回到标题、选线路淡出（原版标题、选线路都没有音乐）
     if (s instanceof CharSelectScreen) { if (audio.currentBgm !== 2) audio.playBgm(2); }
