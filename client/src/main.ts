@@ -377,6 +377,7 @@ const app: App = {
     c.on("PetSkillResult", (m) => { if (screen instanceof FieldScreen) screen.menus.items.mixResult(m.ok); });
     c.on("Flags", (m) => { etcFlag = m.flags; });
     c.on("PartyFinderBoard", (m) => { if (screen instanceof FieldScreen) screen.menus.partyFinder.set(m); });
+    c.on("PetRankBoard", (m) => { if (screen instanceof FieldScreen) screen.menus.petRank.set(m); });
     // lssproto_PR_recv：离开（或被解散）时清掉队伍
     c.on("PartyResult", (m) => { if (m.request === 0 && m.ok) clearParty(); });
     // "N" 字串：空位清掉，只剩一个人时队伍没了
@@ -670,6 +671,7 @@ class FieldScreen implements Screen {
     vendor: (cmd, title, kinds, slots, prices) => app.net?.send({ t: "Vendor", cmd, title, kinds, slots, prices }),
     partyKick: (slot) => app.net?.send({ t: "PartyKick", slot }),
     partyFinder: (cmd, id, purpose, minLevel, maxLevel, target, accept) => app.net?.send({ t: "PartyFinder", cmd, id, purpose, minLevel, maxLevel, target, accept }),
+    petRank: (species) => app.net?.send({ t: "PetRankReq", species }),
     arenaJoin: (mode) => app.net?.send({ t: "ArenaJoin", mode }),
     arenaLeave: () => app.net?.send({ t: "ArenaLeave" }),
     arenaRedeem: (reward, nonce) => app.net?.send({ t: "ArenaRedeem", reward, nonce }),
@@ -1106,6 +1108,7 @@ class FieldScreen implements Screen {
     actions: () => this.menus.actions.toggle(),
     quests: () => this.menus.toggleQuests(),
     partyFinder: () => this.menus.togglePartyFinder(),
+    petRank: () => this.menus.togglePetRank(),
     mailLamp: () => mailLamp,
     chat,
     level: () => selfStatus?.level ?? 1,

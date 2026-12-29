@@ -1,5 +1,5 @@
-// 左上快捷按鈕直排版面：新手指南／傳送列表／組隊招募。
-// 三個掣共用同一組常數，避免各自寫死座標疊埋（傳送列表曾經同組隊招募同 y 重疊）。
+// 左上快捷按鈕直排版面：新手指南／傳送列表／組隊招募／寵物排行。
+// 四個掣共用同一組常數，避免各自寫死座標疊埋（傳送列表曾經同組隊招募同 y 重疊）。
 // 左貼邊、闊螢幕唔跟住拉闊；頂部避開原版左上選單（高約 63），底部遠離聊天同觸控掣。
 
 export interface ShortcutRect { x: number; y: number; w: number; h: number; }
@@ -14,6 +14,7 @@ export interface ShortcutLayout {
   guide: ShortcutRect;
   teleport: ShortcutRect;
   partyFinder: ShortcutRect;
+  petRank: ShortcutRect;
 }
 
 /** viewW 只用嚟保證唔出畫面（800/1067/1280 都左貼邊同一位置） */
@@ -22,7 +23,7 @@ export function shortcutLayout(viewW: number): ShortcutLayout {
   const at = (i: number): ShortcutRect => ({
     x, y: SHORTCUT_TOP + i * (SHORTCUT_H + SHORTCUT_GAP), w: SHORTCUT_W, h: SHORTCUT_H,
   });
-  return { guide: at(0), teleport: at(1), partyFinder: at(2) };
+  return { guide: at(0), teleport: at(1), partyFinder: at(2), petRank: at(3) };
 }
 
 export function rectsOverlap(a: ShortcutRect, b: ShortcutRect): boolean {

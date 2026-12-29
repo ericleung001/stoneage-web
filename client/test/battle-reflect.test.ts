@@ -22,7 +22,7 @@ function playback(riderHP: number, mountHP: number, { speed = 100, quick = false
     finish: (end: S2CBattleEnd) => finishes.push(end),
   } as unknown as ConstructorParameters<typeof BattleScreen>[0];
   const fighter = (slot: number, hp: number, rideHp = 0): BattleFighter => ({
-    slot, hp, rideHp, maxHp: 300, rideMaxHp: rideHp ? 300 : 0, sprite: 100100 + slot, fallSprite: 100200 + slot,
+    slot, hp, rideHp, maxHp: 300, rideMaxHp: rideHp ? 300 : 0, sprite: 100100 + slot, fallSprite: 100200 + slot, auraRank: 0,
   } as BattleFighter);
   const screen = new BattleScreen(host, {
     mySlot: 0, watch: true, field: 0, speed, fighters: [fighter(0, riderHP, mountHP), fighter(1, 200), fighter(10, 270, 230)],

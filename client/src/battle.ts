@@ -582,7 +582,7 @@ export class BattleScreen {
       case "petout": {
         // BATTLE_PetOut（BS f1）：主人头上冒"Go!"（oft.cpp case 62），新的宠物从画面外跑进来
         const f: BattleFighter = { slot: e.target, name: e.name, sprite: e.sprite, level: e.level, hp: e.hp, maxHp: e.maxHp, mp: 0, maxMp: 0,
-          rideName: "", rideLevel: 0, rideHp: 0, rideMaxHp: 0, fallSprite: 0 };
+          rideName: "", rideLevel: 0, rideHp: 0, rideMaxHp: 0, fallSprite: 0, auraRank: 0 };
         const n = new Fighter(f);
         const off = f.slot < 10 ? 400 : -400;
         steps.push(this.waitStep(400, (now) => { this.popup(a, now, { icon: CG.ICON_GO }); }));
@@ -1401,6 +1401,12 @@ export class BattleScreen {
       if (a.reversed && !a.dead) this.animAt(FX.REVERSE, a.x, a.y - 64, now); // BR：属性反转中（SPR_zokusei 循环）
     }
     for (const a of list) {
+      // 宠物排行榜光環徽章（auraRank 1..3：总战力头三名出战宠物 / 骑住上榜宠的主人，petrank.go）
+      if (!a.dead && a.f.auraRank > 0) {
+        const bx = Math.round(a.x) + viewOx(), by = Math.round(a.y - 122);
+        ui.withOrigin(0, () => ui.box(bx - 26, by - 3, bx + 26, by + 17, a.f.auraRank === 1 ? "rgba(200,160,40,0.85)" : "rgba(90,100,120,0.85)", true));
+        ui.texts.push({ x: bx, y: by, text: `排行${a.f.auraRank}`, color: FONT.WHITE, align: "center" });
+      }
       // 头顶名字（BattleNameDisp：F11 开关，全部 20 人 "名字 LVn"，自己与自己的宠物黄字）；敌人的常显（原版要滑鼠移上去才显示）
       if (!a.dead && (a.f.slot >= 10 || this.host.names())) ui.texts.push({ x: Math.round(a.x) + viewOx(), y: Math.round(a.y - 96), text: `${a.f.name} LV${a.f.level}`, color: a.f.slot === this.me || a.f.slot === this.me + 5 ? FONT.YELLOW : FONT.WHITE, align: "center" });
       // 异常状态动画（katino）

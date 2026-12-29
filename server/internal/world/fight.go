@@ -235,7 +235,7 @@ func (w *World) sendBattleStart(m *entity, field, surprise int) {
 // fighterInfo 是一个战斗者在 B| 字串里的资料。
 func (w *World) fighterInfo(room *battleRoom, f *battle.Fighter) proto.BattleFighter {
 	bf := proto.BattleFighter{Slot: f.Slot, Name: f.Name, Sprite: f.Sprite,
-		Level: f.Level, HP: f.HP, MaxHp: f.MaxHP, Mp: f.MP, MaxMp: f.MaxMP}
+		Level: f.Level, HP: f.HP, MaxHp: f.MaxHP, Mp: f.MP, MaxMp: f.MaxMP, AuraRank: f.AuraRank}
 	if r := f.Ride; r != nil {
 		// 落马后换回拿武器的形象（BATTLE_changeRideImage）
 		bf.RideName, bf.RideLevel, bf.RideHp, bf.RideMaxHp = r.Name, r.Level, r.HP, r.MaxHP
@@ -308,6 +308,12 @@ func (w *World) playerFighter(e *entity, slot int) *battle.Fighter {
 		f.Weapon, f.AttackMin, f.AttackMax = wp.Type, wp.AttackMin, wp.AttackMax
 	}
 	f.Ride = w.mount(e)
+	if f.Ride != nil && e.pets.Ride >= 0 { // 騎住總戰力頭三名：主人五抗加點（% 當抗性點）+ 光環名次
+		if bonus := w.petRankBonusFor(e, e.pets.Ride); bonus.TotalRank >= 1 && bonus.TotalRank <= 3 {
+			petRankApplyResist(f, w.Rules.PetRank.RideResist[bonus.TotalRank-1])
+			f.AuraRank = bonus.TotalRank
+		}
+	}
 	f.Pig, f.BaseSprite = e.char.Pig, w.weaponSprite(e) // 乌力化（item2.go）、变回自己用的形象
 	if f.Pig > 0 {
 		f.Ride = nil // 乌力不能骑宠

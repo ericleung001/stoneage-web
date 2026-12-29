@@ -734,6 +734,8 @@ func (s *session) handleWorld(m proto.Message) {
 		w.PartyKick(id, m.Slot)
 	case *proto.PartyFinder:
 		w.PartyFinder(id, m)
+	case *proto.PetRankReq:
+		w.PetRank(id, m.Species)
 	case *proto.Vendor:
 		w.Vendor(id, m.Cmd, m.Title, m.Kinds, m.Slots, m.Prices)
 	case *proto.BattleHelp:

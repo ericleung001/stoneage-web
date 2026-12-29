@@ -120,12 +120,13 @@ type Fighter struct {
 	reversed bool
 
 	// 敌人专用
-	Tactics string // 行动方针（enemy.txt 第 2 栏）
-	Skills  [7]*data.Skill
-	Rare    int
-	Exp     int // 打倒后给的经验
-	Big     bool
-	Drops   []int // 身上的道具（打倒后成为战利品），产生敌人时按机率决定
+	Tactics  string // 行动方针（enemy.txt 第 2 栏）
+	Skills   [7]*data.Skill
+	Rare     int
+	AuraRank int // 寵物排行榜總戰力名次 1..3（0 冇；petrank.go，客戶端畫排行徽章用）
+	Exp      int // 打倒后给的经验
+	Big      bool
+	Drops    []int // 身上的道具（打倒后成为战利品），产生敌人时按机率决定
 
 	// 装备的武器（data.Item* 种类，-1 为空手）与攻击次数（ITEM_ATTACKNUM_MIN/MAX）
 	Weapon               int

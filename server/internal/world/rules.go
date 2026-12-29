@@ -52,18 +52,20 @@ type Rules struct {
 	Starter StarterConfig
 	// Teleport 是傳送列表設定（teleport.go）：開關、費用、冷卻
 	Teleport TeleportConfig
+	// PetRank 是寵物排行榜設定（petrank.go）：開關、總戰力/騎乘五抗、單項百分比
+	PetRank PetRankConfig
 }
 
 // StarterConfig 是新手包與陪練公仔（starter.go，額外新功能）。
 // 每個角色一生領一次：新創角色首次上線派，已開角色補送同樣經台賬防重複。
 type StarterConfig struct {
-	Enabled    bool          // 關掉就不再派新手包（已領的不收回，公仔照樣可用）
-	Gold       int           // 新手包石幣
-	Items      []RewardItem  // 新手包道具（陪練公仔另外必派，不用寫在這裡）
-	DollMax    int           // 同時最多幾名陪練（1..2，預設 2）
-	DollLevelCap int         // 陪練等級上限（跟主人等級，預設 100；主人超過都停喺上限）
-	DollTransCap int         // 陪練轉生上限（跟主人轉生，預設 0；即最多 0轉100級）
-	DollScale  float64       // 陪練強度倍率（基本狀態點數倍率，預設 1）
+	Enabled      bool         // 關掉就不再派新手包（已領的不收回，公仔照樣可用）
+	Gold         int          // 新手包石幣
+	Items        []RewardItem // 新手包道具（陪練公仔另外必派，不用寫在這裡）
+	DollMax      int          // 同時最多幾名陪練（1..2，預設 2）
+	DollLevelCap int          // 陪練等級上限（跟主人等級，預設 100；主人超過都停喺上限）
+	DollTransCap int          // 陪練轉生上限（跟主人轉生，預設 0；即最多 0轉100級）
+	DollScale    float64      // 陪練強度倍率（基本狀態點數倍率，預設 1）
 }
 
 // DefaultStarterConfig 是預設新手包：石幣 10000、小棍棒、粗雜的兜、粗雜的鎧、
@@ -81,13 +83,29 @@ func DefaultStarterConfig() StarterConfig {
 		}}
 }
 
+// PetRankConfig 是寵物排行榜（petrank.go，額外新功能）嘅加成設定。
+// TotalResist/RideResist/StatPct 都係 [第1, 第2, 第3] 名嘅值：
+// 總戰力頭三名出戰時五抗（毒/眠/石/醉/亂，唔包麻痹）各加 TotalResist 點；
+// 騎住總戰力頭三名時主人五抗各加 RideResist 點（原構想嘅 % 一律當抗性點數，唔係百分比）；
+// 單項（攻/防/敏）頭三名該項加 StatPct%，同總戰力加成疊加。
+type PetRankConfig struct {
+	Enabled     bool
+	TotalResist [3]int
+	RideResist  [3]int
+	StatPct     [3]int
+}
+
+func DefaultPetRankConfig() PetRankConfig {
+	return PetRankConfig{Enabled: true, TotalResist: [3]int{15, 10, 5}, RideResist: [3]int{15, 10, 5}, StatPct: [3]int{5, 3, 2}}
+}
+
 // DefaultRules 是原版的规则，另外经验共享预设开着。
 func DefaultRules() Rules {
 	return Rules{ExpRate: 1, ShareExp: true, DropRate: 1, EncounterRate: 1, TurnTime: TurnTime, LevelUpPoints: LevelUpPoints,
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
 		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: DefaultSpeed, BattleSpeed: DefaultSpeed, EnemyGuardRate: 0.5,
-		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig(), Starter: DefaultStarterConfig(), Teleport: DefaultTeleportConfig()}
+		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig(), Starter: DefaultStarterConfig(), Teleport: DefaultTeleportConfig(), PetRank: DefaultPetRankConfig()}
 }
 
 // scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。战斗结算走 World.scaleExp（activity.go），
