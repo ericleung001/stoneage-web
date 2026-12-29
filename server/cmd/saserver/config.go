@@ -29,8 +29,11 @@ type Config struct {
 	Origins  []string    `yaml:"origins"` // 额外允许的页面来源（默认只允许同源）
 	GMs      []string    `yaml:"gms"`     // GM 的账号名（可以多个）：有 GM 指令选单、能用 GM 指令
 	Groups   []LineGroup `yaml:"groups"`  // 大区与线路
-	TLSCert  string      `yaml:"tlsCert"` // 给了就用 HTTPS / WSS（PEM 证书与私钥；对外时账号密码才不是明文）
-	TLSKey   string      `yaml:"tlsKey"`
+	// EnabledLines 是線路開關嘅初始狀態（線編號 1 起）：唔寫 = 全部開啟；
+	// 例如 [1] = 只開一線。GM 之後用 /line 開關會存資料庫覆寫呢度，跨重啟保留
+	EnabledLines []int  `yaml:"enabledLines"`
+	TLSCert      string `yaml:"tlsCert"` // 给了就用 HTTPS / WSS（PEM 证书与私钥；对外时账号密码才不是明文）
+	TLSKey       string `yaml:"tlsKey"`
 	// AllowInsecure 允许对外监听又没有 TLS 时照样启动（账号密码明文）。只该在前面有做 TLS 的反向代理、
 	// 或只在内网/VPN 里跑时才开；预设关，对外没 TLS 直接拒绝启动，免得忘了配证书就裸奔
 	AllowInsecure bool `yaml:"allowInsecure"`
@@ -485,9 +488,23 @@ func loadConfig() (Config, string, error) {
 	if len(cfg.Groups) == 0 {
 		return cfg, path, errors.New("groups 至少要有一个大区")
 	}
+	totalLines := 0
 	for _, g := range cfg.Groups {
 		if g.Name == "" || len(g.Lines) == 0 {
 			return cfg, path, fmt.Errorf("大区 %q 要有名字和至少一条线路", g.Name)
+		}
+		totalLines += len(g.Lines)
+	}
+	if cfg.EnabledLines != nil {
+		if len(cfg.EnabledLines) == 0 {
+			return cfg, path, errors.New("enabledLines 不能是空清單（至少開一條線；全部開就不要寫 enabledLines）")
+		}
+		seen := map[int]bool{}
+		for _, id := range cfg.EnabledLines {
+			if id < 1 || id > totalLines || seen[id] {
+				return cfg, path, fmt.Errorf("enabledLines 的 %d 不對（線編號 1..%d，不可重複）", id, totalLines)
+			}
+			seen[id] = true
 		}
 	}
 	if cfg.MaxChars < 1 || cfg.MaxChars > 8 {

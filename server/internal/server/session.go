@@ -540,6 +540,9 @@ func (s *session) banMessage(ctx context.Context, name string) string {
 func (s *session) sendServerList() {
 	out := &proto.ServerList{Groups: []proto.ServerGroup{}}
 	for _, l := range s.srv.Lines {
+		if !l.World.LineEnabled() {
+			continue // 關閉嘅線唔顯示（Admin /line off；角色資料保留，開返就入得）
+		}
 		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Name != l.Group {
 			out.Groups = append(out.Groups, proto.ServerGroup{Name: l.Group, Lines: []proto.LineInfo{}})
 		}
@@ -557,12 +560,23 @@ func (s *session) handleLobby(ctx context.Context, m proto.Message) {
 			s.fail("no_line", "线路不存在")
 			return
 		}
+		if !l.World.LineEnabled() {
+			s.line = nil
+			s.fail("line_closed", "该线路已关闭，请选择其他线路")
+			return
+		}
 		s.line = l
 		s.Send(&proto.LineSelected{ID: l.ID, Name: l.Group + " " + l.Name})
 		return
 	}
 	if s.line == nil {
 		s.fail("no_line", "请先选择线路")
+		return
+	}
+	if !s.line.World.LineEnabled() {
+		// 選好線之後先俾 Admin 關咗：唔准再入角色／創角，叫佢重新選線
+		s.line = nil
+		s.fail("line_closed", "该线路已关闭，请选择其他线路")
 		return
 	}
 	switch m := m.(type) {
