@@ -76,7 +76,7 @@ export class MailWindow {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? "{}");
       for (const k in saved) this.history.set(Number(k), saved[k]);
     } catch { /* 坏掉就重来 */ }
-    this.host.lamp(this.anyUnread());
+    this.host.lamp(this.hasUnread());
   }
   private save() {
     if (!this.key) return;
@@ -84,7 +84,7 @@ export class MailWindow {
     for (const [k, v] of this.history) out[k] = v;
     try { localStorage.setItem(this.key, JSON.stringify(out)); } catch { /* 存不了就算了 */ }
   }
-  private anyUnread() { for (const v of this.history.values()) if (v.some((m) => m.unread)) return true; return false; }
+  hasUnread() { for (const v of this.history.values()) if (v.some((m) => m.unread)) return true; return false; }
 
   /** lssproto_MSG_recv：放进那个人的历史（20 封的环），说"收到%s送来的邮件！" */
   receive(index: number, date: string, text: string, pet: { sprite: number; level: number; name: string } | null, item: number) {
@@ -287,7 +287,7 @@ export class MailWindow {
     const list = this.history.get(this.target) ?? [];
     const m = list[this.histIdx];
     if (m) {
-      if (m.unread) { m.unread = false; this.save(); this.host.lamp(this.anyUnread()); }
+      if (m.unread) { m.unread = false; this.save(); this.host.lamp(this.hasUnread()); }
       ui.text(x + 148, y + 236, m.date, FONT.WHITE);
       let line = "", w = 0, ly = y + 260;
       for (const ch of m.text) {

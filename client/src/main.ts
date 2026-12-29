@@ -784,7 +784,7 @@ class FieldScreen implements Screen {
 
   /** 打开画面下方的聊天输入行，text 是预先填进去的字（密语的 "/tell 名字 "） */
   private openChatInput(text = "") {
-    this.input = new InputBox(canvas, 70, 554, 600, 16, { maxLength: 120, anchored: true }); // 貼左邊，唔跟 800 置中偏移
+    this.input = new InputBox(canvas, 70, 530, 600, 16, { maxLength: 120, anchored: true }); // 貼左邊，唔跟 800 置中偏移
     this.input.el.style.color = FONT_PAL[settings.chatColor];
     if (text) this.input.el.value = text;
     let histNo = -1; // chat.cpp：↑↓ 翻输入历史（64 条），↓ 到底清空
@@ -1052,10 +1052,10 @@ class FieldScreen implements Screen {
       if (ui.hovered("chat-reset")) ui.bottomLine = "聊天信息正常显示";
     }
     if (this.input) {
-      ui.box(4, 550, 680, 574, "rgba(0,0,0,0.55)", true);
+      ui.box(4, 526, 680, 550, "rgba(0,0,0,0.55)", true); // 避開高清底欄（556 起）
       // 频道：附近 → 队伍（组队时，CHAT_MODE）→ 家族（有家族时，TalkMode 3 的 /FM）→ 世界
       const inFamily = (familyStatus?.index ?? 0) > 0;
-      if (ui.textButton(8, 554, { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
+      if (ui.textButton(8, 530, { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
       if (this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
     }
     // 右上角：楼层名与坐标（原版的小地图位置）
@@ -1065,7 +1065,7 @@ class FieldScreen implements Screen {
       if (settings.minimap && !this.menus.windowOpen() && !modal) this.menus.mapWnd.miniFrame(rightX(168), 88); // 右上角小地图（地图窗口里开关）
       if (!this.menus.windowOpen() && !modal) this.menus.quests.hud(ui, settings.minimap ? 88 + 112 + 8 : 88); // 追踪中的任务
     }
-    ui.bottomLineY = 558; // 任务栏常驻在 576..600
+    ui.bottomLineY = 538; // 高清任务栏常驻在 556..600，说明文字喺栏上面
     ui.originX = viewOx(); // 選單窗口返 800 置中座標
     this.menus.frame();
     this.panelRects = [];
