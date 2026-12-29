@@ -11,6 +11,9 @@
 import { FONT, boxColor, type Ui } from "./ui.ts";
 import { VIEW_W, viewOx } from "./viewport.ts";
 import { GuideWindow } from "./guide.ts";
+import { shortcutLayout } from "./shortcuts.ts";
+import { display } from "./i18n.ts";
+import { measure } from "./ui.ts";
 
 const CG = {
   LEFT: 28553, MENU: 26101, CARD: 26103, PARTY: 26105, TRADE: 26234, FAMILY: 26237, VENDOR: 35227, MAIL_LAMP: 26107,
@@ -127,11 +130,14 @@ export class FieldPanel {
     tip("fp-help", "任务查询。");
     if (btn(CG.ACT, RX + 68, 32, "fp-act")) h.actions();
     tip("fp-act", "人物的各种动作。");
-    // 组队招募板（新功能，原版没有图）：左上「新手指南」钮下面一个大文字钮，手机都撳得到（先画，首次提示横额盖住它）
-    ui.box(6, 94, 104, 126, "rgba(70,90,140,0.55)", true);
-    ui.box(6, 94, 104, 126, "rgba(255,255,255,0.35)", false);
-    rects.push([0, 90, 110, 130]);
-    if (ui.text(16, 103, "组队招募", FONT.YELLOW, "fp-partyfinder")) h.partyFinder();
+    // 组队招募板（新功能，原版没有图）：左上快捷直排第三个掣（指南／傳送下面，shortcuts.ts 統一版面，唔再同傳送列表重疊）
+    const pf = shortcutLayout(VIEW_W).partyFinder;
+    ui.box(pf.x, pf.y, pf.x + pf.w, pf.y + pf.h, ui.hovered("fp-partyfinder") ? "rgba(70,90,140,0.92)" : "rgba(40,52,84,0.92)", true);
+    ui.box(pf.x, pf.y, pf.x + pf.w, pf.y + pf.h, "rgba(255,255,255,0.45)", false);
+    rects.push([pf.x - 4, pf.y - 4, pf.x + pf.w + 4, pf.y + pf.h + 4]);
+    ui.hitBox(pf.x, pf.y, pf.x + pf.w, pf.y + pf.h, "fp-partyfinder", false);
+    ui.text(pf.x + Math.max(6, (pf.w - measure(display("组队招募"))) / 2), pf.y + 7, "组队招募", FONT.YELLOW);
+    if (ui.clicked("fp-partyfinder")) h.partyFinder();
     tip("fp-partyfinder", "组队招募：发布招募或申请加入别人的队伍。");
     this.guide.frameEntry(ui); // 左上「新手指南」入口 + 第一次的提示横额（不挡操作）
   }
