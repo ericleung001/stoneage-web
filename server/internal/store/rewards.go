@@ -3,8 +3,10 @@ package store
 // 每日登入獎勵與禮包碼（額外新功能）：
 //   - 每日獎勵以 (account_id, claim_date) 為主鍵，同一帳號同一日（香港日期）只能領一次，
 //     多線 / 多角色同時領也只有一筆寫得入，防重複靠資料庫不靠記憶體。
-//   - 禮包碼只存 SHA-256 雜湊（code_hash），明文只在 GM 生成當下回給 GM 一次；
-//     資料庫洩露也拿不到可兌換的碼。兌換以 (code_id, account_id) 主鍵保證每帳號一次，
+//   - 禮包碼兌換驗證用 SHA-256 雜湊（code_hash）；新碼另存明文 code_plain 供 GM 頁面
+//     顯示/複製（管理員要求）——取捨：資料庫洩露會洩露未兌換新碼，所以明文只經
+//     GM 專用協議回傳、查看/複製入審計，備份檔要當機密保管。舊碼 code_plain 空，無法還原。
+//     兌換以 (code_id, account_id) 主鍵保證每帳號一次，
 //     uses / max_uses 在同一個 transaction 內檢查與遞增。
 //   - 表用 CREATE TABLE IF NOT EXISTS 懶建（加表是純新增，不改既有表，舊庫直接可用），
 //     不佔 versioned migration 版本號，免得與其他分支的 migration 撞號。
@@ -41,6 +43,7 @@ type RewardGrant struct {
 // GiftCode 是一個禮包碼的狀態（不含明文，只有雜湊查得到）。
 type GiftCode struct {
 	ID        int64
+	Code      string // 明文（新碼才有；舊碼空，GM 頁面顯示無法還原）
 	Batch     string
 	Grant     RewardGrant
 	MaxUses   int // 0 = 不限次數（但每帳號仍只可兌換一次）
@@ -96,7 +99,35 @@ CREATE INDEX IF NOT EXISTS gift_attempts_account ON gift_attempts(account_id, at
 `
 
 func (s *sqliteStore) ensureRewardTables(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, rewardSchema)
+	if _, err := s.db.ExecContext(ctx, rewardSchema); err != nil {
+		return err
+	}
+	// code_plain 是後加欄（GM 頁面顯示新碼明文）：舊庫懶加欄，舊碼留空無法還原。
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(gift_codes)`)
+	if err != nil {
+		return err
+	}
+	has := false
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "code_plain" {
+			has = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !has {
+		_, err = s.db.ExecContext(ctx, `ALTER TABLE gift_codes ADD COLUMN code_plain TEXT NOT NULL DEFAULT ''`)
+	}
 	return err
 }
 
@@ -156,9 +187,17 @@ func (s *sqliteStore) DeleteDailyClaim(ctx context.Context, accountID int64, dat
 	return n > 0, nil
 }
 
-// CreateGiftCodes 批量建立禮包碼：hashes 是明文碼的 SHA-256（hex），明文不進資料庫。
-// 整批在一個 transaction 寫入，有一個雜湊撞了就整批不寫。
+// CreateGiftCodes 批量建立禮包碼（舊入口：不存明文）。
 func (s *sqliteStore) CreateGiftCodes(ctx context.Context, hashes []string, batch string, grant RewardGrant, maxUses int, expiresAt time.Time, createdBy string) error {
+	return s.createGiftCodes(ctx, hashes, nil, batch, grant, maxUses, expiresAt, createdBy)
+}
+
+// CreateGiftCodesPlain 同上，但同時存明文供 GM 頁面顯示/複製（plains 與 hashes 等長）。
+func (s *sqliteStore) CreateGiftCodesPlain(ctx context.Context, hashes, plains []string, batch string, grant RewardGrant, maxUses int, expiresAt time.Time, createdBy string) error {
+	return s.createGiftCodes(ctx, hashes, plains, batch, grant, maxUses, expiresAt, createdBy)
+}
+
+func (s *sqliteStore) createGiftCodes(ctx context.Context, hashes, plains []string, batch string, grant RewardGrant, maxUses int, expiresAt time.Time, createdBy string) error {
 	if err := s.ensureRewardTables(ctx); err != nil {
 		return err
 	}
@@ -168,9 +207,13 @@ func (s *sqliteStore) CreateGiftCodes(ctx context.Context, hashes []string, batc
 	}
 	defer tx.Rollback()
 	now := time.Now().Unix()
-	for _, h := range hashes {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO gift_codes(code_hash, batch, grant_json, max_uses, expires_at, created_by, created_at)
-			VALUES(?,?,?,?,?,?,?)`, h, batch, grantJSON(grant), maxUses, untilUnix(expiresAt), createdBy, now); err != nil {
+	for i, h := range hashes {
+		plain := ""
+		if i < len(plains) {
+			plain = plains[i]
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO gift_codes(code_hash, code_plain, batch, grant_json, max_uses, expires_at, created_by, created_at)
+			VALUES(?,?,?,?,?,?,?,?)`, h, plain, batch, grantJSON(grant), maxUses, untilUnix(expiresAt), createdBy, now); err != nil {
 			return err
 		}
 	}
@@ -298,6 +341,69 @@ func (s *sqliteStore) ListGiftBatches(ctx context.Context, limit int) ([]GiftBat
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// ListGiftCodes 分頁列禮包碼（GM 頁面專用，含明文；呼叫端必須先驗 GM）。
+// filter: all|active|used|expired|disabled；回傳該頁與總數。
+func (s *sqliteStore) ListGiftCodes(ctx context.Context, filter string, offset, limit int, now time.Time) ([]GiftCode, int, error) {
+	if err := s.ensureRewardTables(ctx); err != nil {
+		return nil, 0, err
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	where := "1=1"
+	if filter != "" && filter != "all" && filter != "active" && filter != "used" && filter != "expired" && filter != "disabled" {
+		where = "batch LIKE ?"
+	}
+	switch filter {
+	case "active":
+		where = "disabled=0 AND (expires_at=0 OR expires_at>?) AND (max_uses=0 OR uses<max_uses)"
+	case "used":
+		where = "max_uses>0 AND uses>=max_uses"
+	case "expired":
+		where = "expires_at>0 AND expires_at<=?"
+	case "disabled":
+		where = "disabled=1"
+	}
+	args := []any{}
+	if filter == "active" || filter == "expired" {
+		args = append(args, now.Unix())
+	} else if where == "batch LIKE ?" {
+		args = append(args, "%"+filter+"%")
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM gift_codes WHERE `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, code_plain, batch, grant_json, max_uses, uses, expires_at, disabled, created_by, created_at
+		FROM gift_codes WHERE `+where+` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []GiftCode
+	for rows.Next() {
+		var c GiftCode
+		var grant string
+		var expires, created int64
+		var disabled int
+		if err := rows.Scan(&c.ID, &c.Code, &c.Batch, &grant, &c.MaxUses, &c.Uses, &expires, &disabled, &c.CreatedBy, &created); err != nil {
+			return nil, 0, err
+		}
+		c.Grant = parseGrant(grant)
+		c.Disabled = disabled != 0
+		c.CreatedAt = time.Unix(created, 0)
+		if expires > 0 {
+			c.ExpiresAt = time.Unix(expires, 0)
+		}
+		out = append(out, c)
+	}
+	return out, total, rows.Err()
 }
 
 // DisableGiftBatch 停用整批未兌換的碼（已兌換的不受影響）；回傳停用了幾碼。

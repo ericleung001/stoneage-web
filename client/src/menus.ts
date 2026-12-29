@@ -134,6 +134,7 @@ export interface MenuHost {
   gmSend(text: string): void;                   // GM 指令（GmCommand，只有 GM 有选单）
   gmList(kind: string): void;                   // GM 窗口的清单（GmListReq）
   gmDetail(kind: string, id: number): void;     // 清单里一项的详情（GmDetailReq）
+  gmGift(req: { cmd: string; page: number; filter: string; batch: string; count: number; days: number; gold: number; item: number; itemCount: number; maxUses: number }): void;
   questReq(): void;                             // 任务日志（QuestReq，打开任务窗口时要一次）
   vendor(cmd: string, title: string, kinds: number[], slots: number[], prices: number[]): void; // 摆摊（Vendor）
   partyKick(slot: number): void;                // 状态窗口队伍页的踢人（lssproto_KTEAM_send）
@@ -208,7 +209,7 @@ export class Menus {
       autoEncount: () => host.autoEncount(), setAutoEncount: (on) => host.setAutoEncount(on),
     });
     this.gm = new GmWindow({
-      ui, canvas: host.canvas, send: (t) => host.gmSend(t), list: (k) => host.gmList(k), detail: (k, id) => host.gmDetail(k, id), place: () => host.place(),
+      ui, canvas: host.canvas, send: (t) => host.gmSend(t), list: (k) => host.gmList(k), detail: (k, id) => host.gmDetail(k, id), gift: (r) => host.gmGift(r), place: () => host.place(),
       status: () => host.status, wheel: () => host.wheel(), key: (n) => host.key(n), pets: () => (this.pets?.pets ?? []).filter((p) => p.slot >= 0 && p.slot < 5).sort((a, b) => a.slot - b.slot),
     });
     this.mapWnd = new MapWindow({ ui, assets: host.assets, root: host.root, field: () => host.field(), walkTo: (x, y) => { const f = host.field(); if (f) f.target = [x, y]; } });

@@ -148,3 +148,28 @@ func TestGiftFailureRateLimitRecords(t *testing.T) {
 		t.Fatalf("清零後應 0 次，得到 %d", n)
 	}
 }
+
+func TestListGiftCodesPlainOldAndFilter(t *testing.T) {
+	ctx := context.Background()
+	rs := rewardStoreForTest(t)
+	now := time.Now()
+	grant := RewardGrant{Gold: 100}
+	// 舊碼（無明文）+ 新碼（有明文）
+	if err := rs.CreateGiftCodes(ctx, []string{"h-old"}, "old", grant, 1, now.Add(time.Hour), "gm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rs.CreateGiftCodesPlain(ctx, []string{"h-new"}, []string{"SA-AAAAA-BBBBB-CCCCC-DDDDD"}, "new", grant, 1, now.Add(time.Hour), "gm"); err != nil {
+		t.Fatal(err)
+	}
+	codes, total, err := rs.ListGiftCodes(ctx, "all", 0, 1, now)
+	if err != nil || total != 2 || len(codes) != 1 || codes[0].Code == "" {
+		t.Fatalf("分頁第一頁應新碼含明文：%+v total=%d err=%v", codes, total, err)
+	}
+	codes, total, err = rs.ListGiftCodes(ctx, "old", 0, 10, now)
+	if err != nil || total != 1 || codes[0].Code != "" {
+		t.Fatalf("舊碼明文應空：%+v total=%d err=%v", codes, total, err)
+	}
+	if _, total, _ = rs.ListGiftCodes(ctx, "active", 0, 10, now); total != 2 {
+		t.Fatalf("active 應 2，得到 %d", total)
+	}
+}

@@ -274,3 +274,58 @@ func TestGiftCodeNormalize(t *testing.T) {
 		seen[code] = true
 	}
 }
+
+func TestGmGiftPageListCreateAndAuth(t *testing.T) {
+	w, db, _ := rewardWorld(t)
+	w.GMs = map[string]bool{"boss": true}
+	gmID, gmCl := enterReward(t, w, db, "boss")
+	id, cl := enterReward(t, w, db, "pagehero")
+	lastGift := func(c *gmClient) *proto.GmGiftList {
+		var out *proto.GmGiftList
+		for _, m := range c.take() {
+			if v, ok := m.(*proto.GmGiftList); ok {
+				out = v
+			}
+		}
+		return out
+	}
+	// 非 GM：不回列表（明文永不外洩）
+	w.GmGift(id, &proto.GmGiftReq{Cmd: "list", Filter: "all"})
+	if lastGift(cl) != nil {
+		t.Fatal("非 GM 不應收到禮包碼列表")
+	}
+	// GM 用頁面表單建立（道具下拉選 id=1）
+	w.GmGift(gmID, &proto.GmGiftReq{Cmd: "create", Batch: "page1", Count: 3, Days: 30, Gold: 100, Item: 1, ItemCount: 2, MaxUses: 1})
+	out := lastGift(gmCl)
+	if out == nil || out.Total != 3 || len(out.Entries) != 3 {
+		t.Fatalf("建立後應列 3 碼：%+v", out)
+	}
+	for _, e := range out.Entries {
+		if !strings.HasPrefix(e.Code, "SA-") || e.Batch != "page1" || e.Status != "可用" {
+			t.Fatalf("列表項不對：%+v", e)
+		}
+	}
+	// 篩選批次搜尋 + 狀態篩選
+	w.GmGift(gmID, &proto.GmGiftReq{Cmd: "list", Filter: "page"})
+	if out = lastGift(gmCl); out == nil || out.Total != 3 {
+		t.Fatalf("批次搜尋應 3：%+v", out)
+	}
+	w.GmGift(gmID, &proto.GmGiftReq{Cmd: "list", Filter: "disabled"})
+	if out = lastGift(gmCl); out == nil || out.Total != 0 {
+		t.Fatalf("停用篩選應 0：%+v", out)
+	}
+	// 審計有查看記錄且不含明文
+	rows, _ := db.ListAudit(context.Background(), 20)
+	found := false
+	for _, r := range rows {
+		if strings.Contains(r.Command, "gift-page list") {
+			found = true
+		}
+		if strings.Contains(r.Command+r.Result, "SA-") {
+			t.Fatalf("審計不應含明文：%+v", r)
+		}
+	}
+	if !found {
+		t.Fatal("查看列表應入審計")
+	}
+}

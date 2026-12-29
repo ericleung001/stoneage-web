@@ -21,7 +21,7 @@ import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
 import { AiMemory } from "./aismart.ts";
-import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
+import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CGmGiftList, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
 const params = new URLSearchParams(location.search);
 // 资源与服务端一律同源：不接受 ?assets= / ?ws= 覆写，不然一条带参数的网址就能把账号密码送到别人的服务器
@@ -357,6 +357,7 @@ const app: App = {
     c.on("RewardStatus", (m) => { if (screen instanceof FieldScreen) screen.menus.rewards.setStatus(m); });
     c.on("GmList", (m) => { if (screen instanceof FieldScreen) screen.gmList(m.kind, m.entries); });
     c.on("GmDetail", (m) => { if (screen instanceof FieldScreen) screen.gmDetail(m); });
+    c.on("GmGiftList", (m) => { if (screen instanceof FieldScreen) screen.gmGiftList(m); });
 
 
     c.on("ChatMsg", (m) => {
@@ -728,6 +729,7 @@ class FieldScreen implements Screen {
     gmSend: (text) => app.net?.send({ t: "GmCommand", text }),
     gmList: (kind) => app.net?.send({ t: "GmListReq", kind }),
     gmDetail: (kind, id) => app.net?.send({ t: "GmDetailReq", kind, id }),
+    gmGift: (r) => app.net?.send({ t: "GmGiftReq", ...r }),
     questReq: () => app.net?.send({ t: "QuestReq" }),
     rewardReq: () => app.net?.send({ t: "RewardReq" }),
     rewardClaim: () => app.net?.send({ t: "RewardClaim" }),
@@ -852,6 +854,7 @@ class FieldScreen implements Screen {
   gmReply(text: string) { this.menus.gm.reply(text); }
   gmList(kind: string, entries: GmEntry[]) { this.menus.gm.setList(kind, entries); }
   gmDetail(m: S2CGmDetail) { this.menus.gm.setDetail(m); }
+  gmGiftList(m: S2CGmGiftList) { this.menus.gm.setGiftList(m); }
 
   enter() {
     this.menus.items.inv = inventory; if (pets) this.menus.setPets(pets);
