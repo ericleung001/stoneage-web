@@ -151,6 +151,7 @@ type RulesConfig struct {
 	OfflineMaxItems   int           `yaml:"offlineMaxItems"`
 	Rewards           RewardsConfig `yaml:"rewards"` // 每日登入獎勵（config_rewards.go）
 	Starter           StarterConfig `yaml:"starter"` // 新手包+陪練公仔（config_starter.go）
+	Teleport          TeleportConfig `yaml:"teleport"` // 傳送列表（config_teleport.go）
 }
 
 // BossConfig 是 config.yaml 的 worldBoss，對應 world.BossConfig。沒寫的項目用 DefaultBossConfig 的值
@@ -205,7 +206,7 @@ func rulesConfig(r world.Rules) RulesConfig {
 		TurnTime: int(r.TurnTime / time.Second), LevelUpPoints: r.LevelUpPoints, GroundItem: int(r.GroundItem / time.Second),
 		GroundPet: int(r.GroundPet / time.Second), GroundGold: int(r.GroundGold / time.Second), FamilyFee: r.FamilyFee,
 		NoEscape: r.NoEscapeFloors, WorldTrans: r.WorldTrans, WorldLevel: r.WorldLevel, WorldFame: r.WorldFame, AllServTrans: r.AllServTrans, AllServLevel: r.AllServLevel, AllServFame: r.AllServFame, BusStep: int(r.BusStep / time.Millisecond), VendorTax: r.VendorTax, WalkSpeed: r.WalkSpeed, BattleSpeed: r.BattleSpeed, PetDeathLoss: r.PetDeathLoss, EnemyGuard: r.EnemyGuardRate,
-		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems, Rewards: rewardsConfig(r.Rewards), Starter: starterConfig(r.Starter)}
+		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems, Rewards: rewardsConfig(r.Rewards), Starter: starterConfig(r.Starter), Teleport: teleportConfig(r.Teleport)}
 }
 
 // world 检查数值的范围，换成 world.Rules。
@@ -251,11 +252,15 @@ func (c RulesConfig) world() (world.Rules, error) {
 	if err != nil {
 		return world.Rules{}, err
 	}
+	teleport, err := c.Teleport.world()
+	if err != nil {
+		return world.Rules{}, err
+	}
 	return world.Rules{ExpRate: c.ExpRate, ShareExp: c.ShareExp, DropRate: c.DropRate, EncounterRate: c.EncounterRate,
 		TurnTime: sec(c.TurnTime), LevelUpPoints: c.LevelUpPoints, GroundItem: sec(c.GroundItem), GroundPet: sec(c.GroundPet),
 		GroundGold: sec(c.GroundGold), FamilyFee: c.FamilyFee,
 		NoEscapeFloors: c.NoEscape, WorldTrans: c.WorldTrans, WorldLevel: c.WorldLevel, WorldFame: c.WorldFame, AllServTrans: c.AllServTrans, AllServLevel: c.AllServLevel, AllServFame: c.AllServFame, BusStep: time.Duration(c.BusStep) * time.Millisecond, VendorTax: c.VendorTax, WalkSpeed: c.WalkSpeed, BattleSpeed: c.BattleSpeed, PetDeathLoss: c.PetDeathLoss, EnemyGuardRate: c.EnemyGuard,
-		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems, Rewards: rewards, Starter: starter}, nil
+		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems, Rewards: rewards, Starter: starter, Teleport: teleport}, nil
 
 }
 

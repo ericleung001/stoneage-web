@@ -916,6 +916,9 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 		if w.levelSpotChat(e, text) { // /levelspot 新手練級傳送（levelspot.go）
 			return
 		}
+		if w.teleportChat(e, text) { // /tp 傳送列表（teleport.go）
+			return
+		}
 		if e.gm && strings.HasPrefix(text, "/") && w.gmCommand(e, text) {
 			return
 		}

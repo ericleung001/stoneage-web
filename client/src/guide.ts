@@ -6,6 +6,7 @@
 
 import { FONT, type Ui } from "./ui.ts";
 import { VIEW_W, viewOx } from "./viewport.ts";
+import { TELEPORT_PAGE, clampDestPage, destPages, destRecommended, filterDests } from "./teleport.ts";
 
 export interface GuideSection { id: string; title: string; lines: string[]; }
 
@@ -37,6 +38,14 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       "每升一级有 3 点可分配点数，在状态窗口（Ctrl+S）里加到体力、腕力、耐力、敏捷；点数不加等于白升。",
       "想省操作：系统窗口 → 战斗设定可开自动战斗、快速战斗与自动遇敌；手动移动、换地图或耐久力太低时自动遇敌会自己停。",
       "经验共享是预设开着的：战斗结束时还在场的人物、出战宠物与骑宠都拿到经验（按三者最低等级折算，不是平分）。",
+    ],
+  },
+  {
+    id: "teleport", title: "传送列表",
+    lines: [
+      "一按传送去各大城镇与洞穴入口（洞穴只到最上层，不会跳过深层探索）。",
+      "也可以打 /tp list 看列表、/tp 编号 传送；冷却30秒，队长传送全队与陪练跟随。",
+      "战斗、交易、摆摊、竞技场排队中不能传送；队员要请队长传送。",
     ],
   },
   {
@@ -145,6 +154,8 @@ const X = (800 - W * 64) / 2, Y = 56;
 export class GuideWindow {
   open = false;
   private section = 0;
+  private tpCat: "town" | "cave" | "level" = "town";
+  private tpPage = 0;
   private seen: boolean;
   private who: () => { level: number; trans: number };
   private sendCmd: (text: string) => void;
@@ -161,6 +172,12 @@ export class GuideWindow {
     try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 存不了就算了，今次有效 */ }
   }
   toggle() { this.open = !this.open; if (this.open) this.markSeen(); }
+  /** 直接開傳送列表頁（左上快捷入口） */
+  openTeleport() {
+    this.section = GUIDE_SECTIONS.findIndex((s) => s.id === "teleport");
+    this.open = true;
+    this.markSeen();
+  }
 
   /** 左上常驻入口钮 + 第一次的提示横额（真坐标、origin 0 区段内调用；不挡其他操作） */
   frameEntry(ui: Ui) {
@@ -170,6 +187,11 @@ export class GuideWindow {
     ui.box(bx, by, bx + bw, by + bh, "#e6c078", false);
     if (ui.text(bx + 14, by + 6, "新手指南", FONT.YELLOW, "guide-open")) this.toggle();
     if (hover) ui.bottomLine = "练级路线、宠物捕捉与交换、骑乘、组队、转生与活动的说明。";
+    const ty2 = by + bh + 6, thover = ui.hovered("guide-teleport-open");
+    ui.box(bx, ty2, bx + bw, ty2 + bh, thover ? "rgba(43,90,138,0.92)" : "rgba(24,48,74,0.88)", true);
+    ui.box(bx, ty2, bx + bw, ty2 + bh, "#78c0e6", false);
+    if (ui.text(bx + 14, ty2 + 6, "传送列表", FONT.YELLOW, "guide-teleport-open")) this.openTeleport();
+    if (thover) ui.bottomLine = "一按传送去各大城镇与洞穴入口（洞穴只到最上层）。";
     if (this.seen || this.open) return;
     // 提示横额：置中一条，只占自己的热区，点「知道了」或打开指南就不再出现
     const hw = Math.min(560, VIEW_W - 32), hx = (VIEW_W - hw) / 2, hy = 100;
@@ -195,6 +217,7 @@ export class GuideWindow {
     });
     const s = GUIDE_SECTIONS[this.section];
     if (s.id === "leveling") { this.frameLeveling(ui); return; }
+    if (s.id === "teleport") { this.frameTeleport(ui); return; }
     let cy = Y + 64;
     for (const line of s.lines) {
       for (const part of wrapGuideText(line, 27)) {
@@ -235,6 +258,62 @@ export class GuideWindow {
     }
     cy += 24;
     ui.text(X + 168, cy, "傳送冷卻30秒；隊長傳送全隊與陪練跟隨，戰鬥中不能傳送。", FONT.GRAY);
+    ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.open = false;
+  }
+  /** 傳送列表頁：城鎮／洞穴（只限入口層）／練功地點，一按傳送（服務端驗證） */
+  private frameTeleport(ui: Ui) {
+    const { level, trans } = this.who();
+    let cy = Y + 56;
+    ui.text(X + 168, cy, `目前：${trans}轉 Lv.${level}　洞穴只傳送到最上層入口`, FONT.AQUA, undefined, 16); cy += 28;
+    const tabs: ["town" | "cave" | "level", string][] = [["town", "城鎮"], ["cave", "洞穴"], ["level", "練功地點"]];
+    let tx = X + 168;
+    for (const [cat, label] of tabs) {
+      const on = this.tpCat === cat;
+      if (on) ui.box(tx - 4, cy - 4, tx + 86, cy + 22, "rgba(200,140,40,0.35)", true);
+      if (ui.text(tx, cy, on ? `【${label}】` : `　${label}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tp-tab-${cat}`)) {
+        this.tpCat = cat; this.tpPage = 0;
+      }
+      tx += 96;
+    }
+    cy += 32;
+    if (this.tpCat === "level") {
+      const rec = recommendedSpot(level);
+      LEVEL_SPOTS.forEach((spot, i) => {
+        const on = i === rec;
+        if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 22, "rgba(200,140,40,0.35)", true);
+        ui.text(X + 168, cy, `${spot.min}-${spot.max}級${on ? "【推薦】" : ""} ${spot.name}`, on ? FONT.YELLOW : FONT.WHITE);
+        if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-tp-spot${i}`)) {
+          this.sendCmd(`/levelspot ${i + 1}`); this.open = false;
+        }
+        cy += 26;
+      });
+    } else {
+      const list = filterDests(this.tpCat);
+      this.tpPage = clampDestPage(this.tpPage, list.length);
+      const page = list.slice(this.tpPage * TELEPORT_PAGE, (this.tpPage + 1) * TELEPORT_PAGE);
+      page.forEach((d, i) => {
+        const on = destRecommended(d, level);
+        if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 22, "rgba(200,140,40,0.35)", true);
+        const rec = d.min > 0 ? `（推薦${d.min}-${d.max}級）` : "";
+        const label = `${d.name}${rec}`;
+        ui.text(X + 168, cy, label.length + (d.note?.length ?? 0) <= 24 && d.note ? `${label} ${d.note}` : label,
+          on ? FONT.YELLOW : FONT.WHITE);
+        if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-tp-${d.id}`)) {
+          this.sendCmd(`/tp ${d.id}`); this.open = false;
+        }
+        cy += 26;
+      });
+      cy += 4;
+      const pages = destPages(list.length);
+      if (pages > 1) {
+        if (ui.text(X + 168, cy, "【上一頁】", FONT.AQUA, "guide-tp-prev")) this.tpPage = clampDestPage(this.tpPage - 1, list.length);
+        ui.text(X + 268, cy, `${this.tpPage + 1}/${pages}`, FONT.WHITE);
+        if (ui.text(X + 328, cy, "【下一頁】", FONT.AQUA, "guide-tp-next")) this.tpPage = clampDestPage(this.tpPage + 1, list.length);
+        cy += 26;
+      }
+    }
+    ui.text(X + 168, cy, "冷卻30秒；隊長傳送全隊與陪練跟隨。搜尋：/tp list 關鍵字", FONT.GRAY);
     ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.open = false;
   }
