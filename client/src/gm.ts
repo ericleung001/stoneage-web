@@ -17,9 +17,11 @@ export interface GmHost {
   place(): [number, number, number];  // 楼层、x、y（预设值 $floor / $x / $y）
   status(): S2CStatus | null;         // 预设值 $level、$vit 等
   pets(): PetInfo[];                  // 参数种类 pet
+  wheel(): number;                    // 本幀滾輪格數（正=向下），清單捲動用
+  key(name: string): boolean;         // 本幀按下的鍵（ArrowUp/Down 清單導航）
 }
 
-const W = 9, H = 9; // 576×432
+const W = 9, H = 11; // 576×528（管理頁 22 項，舊 432 高會溢出面板底）
 const ROW = 22;
 const PICK_ROWS = 10;
 const PICK_TITLE: Record<string, string> = { item: "选择道具", enemy: "选择敌人（给宠物）", player: "选择玩家", skill: "选择宠物技能" };
@@ -30,6 +32,25 @@ const OPT_ROWS = 3; // 选项（opt: / 宠物）一页最多几行
 const HIST_KEY = "sa.gm.history";
 const HIST_MAX = 300;
 const HIST_ROWS = 14;
+// 左邊指令清單可視區：頂 y+80、底留關閉鈕位；超出就捲動（滾輪/觸控拖/捲軸/方向鍵）
+export const GM_LIST_TOP = 80;
+export const GM_LIST_BOTTOM = H * 48 - 52;
+export const GM_LIST_ROWS = Math.floor((GM_LIST_BOTTOM - GM_LIST_TOP) / ROW);
+export function gmClampScroll(scroll: number, count: number): number {
+  return Math.max(0, Math.min(scroll, Math.max(0, count - GM_LIST_ROWS)));
+}
+export function gmEnsureVisible(scroll: number, pos: number, count: number): number {
+  if (pos < scroll) scroll = pos;
+  if (pos >= scroll + GM_LIST_ROWS) scroll = pos - GM_LIST_ROWS + 1;
+  return gmClampScroll(scroll, count);
+}
+export function gmThumb(count: number, scroll: number): { top: number; height: number } {
+  const track = GM_LIST_BOTTOM - GM_LIST_TOP;
+  if (count <= GM_LIST_ROWS) return { top: 0, height: track };
+  const height = Math.max(24, track * GM_LIST_ROWS / count);
+  const max = count - GM_LIST_ROWS;
+  return { top: (track - height) * gmClampScroll(scroll, count) / max, height };
+}
 
 /** 一个参数怎么输入：打字（含可从清单挑的）、选项、宠物 */
 function argMode(kind: string): "text" | "opt" | "pet" {
@@ -54,6 +75,8 @@ export class GmWindow {
   private history: { at: string; kind: "cmd" | "reply" | "note"; text: string }[] = [];
   private histPage = -1;           // -1 是最后一页
   // "玩家"分页：在线玩家清单（GmList "player"），选一个看详情、对他下指令；三个输入框（禁言分钟、道具编号与个数、密码 / 安全码）放在 boxes 里
+  private listScroll = 0; // 左清單第一個可見項（group 內序號）
+  private drag: { startY: number; startScroll: number; candidate: number; moved: boolean } | null = null;
   private pSel = -1;
   private pPage = 0;
   private host: GmHost;
@@ -110,6 +133,11 @@ export class GmWindow {
 
   private removeBoxes() { for (const b of this.boxes) b?.remove(); this.boxes = []; }
 
+  /** 面板底加深色底：原版窗口圖半透明，喺光亮地圖上文字睇唔清 */
+  private backdrop(x: number, y: number, w: number, h: number) {
+    this.host.ui.box(x + 3, y + 3, x + w - 3, y + h - 3, "rgba(8,16,10,0.90)", true);
+  }
+
   private origin(): [number, number] { return [(800 - W * 64) / 2, (600 - H * 48) / 2]; }
 
   private groups(): string[] { return [...new Set(this.items.map((i) => i.group)), PLAYERS_TAB, HIST_TAB]; }
@@ -131,6 +159,10 @@ export class GmWindow {
     this.removeBoxes();
     this.sel = i;
     const it = this.items[i];
+    if (it) {
+      const groupItems = this.items.filter((m) => m.group === it.group);
+      this.listScroll = gmEnsureVisible(this.listScroll, groupItems.indexOf(it), groupItems.length);
+    }
     if (!it) return;
     this.group = it.group;
     const [x, y] = this.origin(), [floor, gx, gy] = this.host.place(), st = this.host.status();
@@ -226,7 +258,7 @@ export class GmWindow {
     const ui = this.host.ui, p = this.picker!;
     // 在分页那一排下面（y + 66）靠左开一个 5×7 的清单窗口（盖住指令列表），右边 4×7 是滑鼠停着那一项的详情
     const px = x + 8, py = y + 66, pw = 5 * 64;
-    ui.window(px, py, 5, 7, "gm-pick");
+    this.backdrop(px, py, 5 * 64, 7 * 48); ui.window(px, py, 5, 7, "gm-pick");
     ui.text(px + 24, py + 20, PICK_TITLE[p.kind] ?? "选择", FONT.YELLOW);
     ui.text(px + 24, py + 46, "搜寻", FONT.WHITE);
     ui.box(px + 86, py + 41, px + 294, py + 63, "rgba(0,0,0,0.45)", true);
@@ -272,7 +304,7 @@ export class GmWindow {
   /** 详情窗口（4×7）：上面是图（道具的图、宠物与玩家的站立动画），下面是服务端给的几行字 */
   private detailFrame(dx: number, dy: number) {
     const ui = this.host.ui, h = this.hover, cx = dx + 128;
-    ui.window(dx, dy, 4, 7, "gm-detail");
+    this.backdrop(dx, dy, 4 * 64, 7 * 48); ui.window(dx, dy, 4, 7, "gm-detail");
     const d = h ? this.details.get(`${h.kind}:${h.id}`) : undefined;
     if (!h) { wrapBytes("滑鼠移到清单上的一项，这里显示它的图与详情。", 28).forEach((l, i) => ui.text(dx + 18, dy + 24 + i * 18, l, FONT.GRAY)); return; }
     if (!d) { ui.text(dx + 18, dy + 24, "读取中…", FONT.GRAY); return; }
@@ -310,7 +342,7 @@ export class GmWindow {
     const it = this.items[this.sel], hist = this.group === HIST_TAB, players = this.group === PLAYERS_TAB;
     if (!hist && !players && this.boxes.length === 0 && (it?.args?.length ?? 0) > 0) this.pick(this.sel);
     this.hideOthers();
-    ui.window(x, y, W, H, "gm-wnd");
+    this.backdrop(x, y, W * 64, H * 48); ui.window(x, y, W, H, "gm-wnd");
     rects.push([x, y, x + W * 64, y + H * 48]);
     ui.text(x + W * 32 - 28, y + 16, "GM 指令", FONT.YELLOW);
     // 分页
@@ -329,14 +361,8 @@ export class GmWindow {
     ui.box(x + 24, y + 66, x + W * 64 - 24, y + 67, "rgba(255,255,255,0.25)", true);
     if (hist) { this.historyFrame(x, y); return; }
     if (players) { this.playersFrame(x, y); return; }
-    // 这一页的指令（清单开着时被清单窗口盖住，不画）
-    let ly = y + 80;
-    if (!this.picker) this.items.forEach((m, i) => {
-      if (m.group !== this.group) return;
-      if (ui.text(x + 28, ly, m.name, i === this.sel ? FONT.YELLOW : FONT.WHITE, `gm-i${i}`) && i !== this.sel) this.pick(i);
-      if (ui.hovered(`gm-i${i}`)) ui.bottomLine = `${m.cmd} ${(m.args ?? []).join(" ")}`;
-      ly += ROW;
-    });
+    // 这一页的指令：可視區內捲動（清單開着時被清單窗口蓋住，不畫）
+    if (!this.picker) this.listFrame(x, y);
     ui.box(x + 150, y + 76, x + 151, y + H * 48 - 24, "rgba(255,255,255,0.25)", true);
     if (it && !this.picker) { // 清单开着时右边让给清单（窗口是半透明的，叠着看不清）
       const rx = x + 170;
@@ -349,6 +375,55 @@ export class GmWindow {
     }
     if (ui.text(x + W * 32 - 28, y + H * 48 - 36, "关　闭", FONT.AQUA, "gm-close")) this.close();
     if (this.picker) this.pickerFrame(x, y);
+  }
+
+  /** 左邊指令清單：只畫可視行，滾輪/觸控拖拽/捲軸/方向鍵捲動，選中項保持可見 */
+  private listFrame(x: number, y: number) {
+    const ui = this.host.ui;
+    const groupItems = this.items.map((m, i) => ({ m, i })).filter(({ m }) => m.group === this.group);
+    const count = groupItems.length;
+    const selPos = groupItems.findIndex(({ i }) => i === this.sel);
+    this.listScroll = gmClampScroll(this.listScroll, count);
+    const ax = x + ui.originX; // 真座標（滑鼠座標系）
+    const inList = ui.mouse.x >= ax + 16 && ui.mouse.x < ax + 150 && ui.mouse.y >= y + GM_LIST_TOP - 4 && ui.mouse.y < y + GM_LIST_BOTTOM;
+    if (inList && this.host.wheel() !== 0) this.listScroll = gmClampScroll(this.listScroll + this.host.wheel() * 3, count);
+    // 方向鍵導航（打字中唔搶：有輸入框 focus 時跳過）
+    const typing = document.activeElement?.tagName === "INPUT";
+    if (!typing && selPos >= 0 && (this.host.key("ArrowDown") || this.host.key("ArrowUp"))) {
+      const next = Math.max(0, Math.min(count - 1, selPos + (this.host.key("ArrowDown") ? 1 : -1)));
+      if (next !== selPos) { this.pick(groupItems[next].i); return; }
+    }
+    groupItems.slice(this.listScroll, this.listScroll + GM_LIST_ROWS).forEach(({ m, i }, row) => {
+      const ly = y + GM_LIST_TOP + row * ROW;
+      if (i === this.sel) ui.box(x + 20, ly - 3, x + 136, ly + 17, "rgba(255,216,74,0.18)", true);
+      ui.text(x + 28, ly, m.name, i === this.sel ? FONT.YELLOW : FONT.WHITE, `gm-i${i}`);
+      if (ui.hovered(`gm-i${i}`)) ui.bottomLine = `${m.cmd} ${(m.args ?? []).join(" ")}`;
+    });
+    // 拖拽熱區蓋住清單（最上層）：按下記錄、拖動捲動、放開冇拖先當點選
+    ui.hitBox(x + 16, y + GM_LIST_TOP - 4, x + 150, y + GM_LIST_BOTTOM, "gm-list", false);
+    if (ui.clicked("gm-list")) {
+      const row = Math.floor((ui.mouse.y - (y + GM_LIST_TOP)) / ROW);
+      const cand = groupItems[this.listScroll + row]?.i ?? -1;
+      this.drag = { startY: ui.mouse.y, startScroll: this.listScroll, candidate: cand, moved: false };
+    }
+    if (this.drag) {
+      if (ui.mouse.down) {
+        const dy = ui.mouse.y - this.drag.startY;
+        if (Math.abs(dy) > 6) this.drag.moved = true;
+        if (this.drag.moved) this.listScroll = gmClampScroll(this.drag.startScroll - Math.round(dy / ROW), count);
+      } else {
+        const d = this.drag; this.drag = null;
+        if (!d.moved && d.candidate >= 0 && d.candidate !== this.sel) { this.pick(d.candidate); return; }
+      }
+    }
+    if (count > GM_LIST_ROWS) { // 捲軸軌 + 拇指 + 上下箭咀
+      const tx = x + 140, top = y + GM_LIST_TOP, bottom = y + GM_LIST_BOTTOM;
+      ui.box(tx, top, tx + 5, bottom, "rgba(255,255,255,0.15)", true);
+      const th = gmThumb(count, this.listScroll);
+      ui.box(tx, top + th.top, tx + 5, top + th.top + th.height, "#c8a060", true);
+      if (this.listScroll > 0 && ui.text(x + 132, top - 20, "▲", FONT.YELLOW, "gm-list-up")) this.listScroll = gmClampScroll(this.listScroll - 1, count);
+      if (this.listScroll < count - GM_LIST_ROWS && ui.text(x + 132, bottom + 2, "▼", FONT.YELLOW, "gm-list-down")) this.listScroll = gmClampScroll(this.listScroll + 1, count);
+    }
   }
 
   // ---------------- "玩家"分页 ----------------

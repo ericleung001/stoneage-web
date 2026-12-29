@@ -127,6 +127,8 @@ export interface MenuHost {
   fmReply(win: S2CNpcWindow, button: number, data: string): void; // 家族窗口的 WN 回传
   walking(): boolean;
   esc(): boolean;                               // 本帧按了 Esc
+  wheel(): number;                              // 本幀滾輪格數（GM 清單捲動）
+  key(name: string): boolean;                   // 本幀按下的鍵（GM 清單方向鍵）
   currentBgm(): number;                         // 正在播的背景音乐编号（节奏设定用）
   uiSe(no: number): void;                       // 界面音效（这一帧就不再放点击声 217）
   gmSend(text: string): void;                   // GM 指令（GmCommand，只有 GM 有选单）
@@ -207,7 +209,7 @@ export class Menus {
     });
     this.gm = new GmWindow({
       ui, canvas: host.canvas, send: (t) => host.gmSend(t), list: (k) => host.gmList(k), detail: (k, id) => host.gmDetail(k, id), place: () => host.place(),
-      status: () => host.status, pets: () => (this.pets?.pets ?? []).filter((p) => p.slot >= 0 && p.slot < 5).sort((a, b) => a.slot - b.slot),
+      status: () => host.status, wheel: () => host.wheel(), key: (n) => host.key(n), pets: () => (this.pets?.pets ?? []).filter((p) => p.slot >= 0 && p.slot < 5).sort((a, b) => a.slot - b.slot),
     });
     this.mapWnd = new MapWindow({ ui, assets: host.assets, root: host.root, field: () => host.field(), walkTo: (x, y) => { const f = host.field(); if (f) f.target = [x, y]; } });
     this.vendor = new VendorWindow({
