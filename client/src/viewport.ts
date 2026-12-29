@@ -75,6 +75,15 @@ export function parseInset(v: string | null | undefined): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** 登入頁右上角工具列：Discord 按鈕喺語言選擇左邊，同一條 pill bar，窄屏 800 都唔出界唔疊標題 */
+export const DISCORD_INVITE_URL = "https://discord.gg/qdXbbfzu9D";
+export function loginTopBarRect(viewW: number, langW: number) {
+  const discordW = 148, gap = 14, y = 7, h = 26;
+  const langX = viewW - langW - 18;
+  const discordX = langX - gap - discordW;
+  return { barX: discordX - 10, barY: y - 5, barW: viewW - 8 - (discordX - 10), barH: h + 10, discordX, discordY: y, discordW, discordH: h, langX, langY: 12 };
+}
+
 /** 登入海報式佈局：闊（≥1000）左右兩欄；窄置中單欄，公告面板改覆蓋式（唔擋表單） */
 export function loginLayout(viewW: number) {
   if (viewW >= 1000) {
