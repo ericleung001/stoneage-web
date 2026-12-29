@@ -109,7 +109,7 @@ var gmMenu = []proto.GmItem{
 	{Group: "管理", Cmd: "/kick", Name: "踢下线", Args: []string{"角色"}, Kinds: []string{"player"}},
 	{Group: "管理", Cmd: "/setpw", Name: "改密码", Args: []string{"角色", "新密码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改密码（8..64 位；给忘了安全码的人用）"},
 	{Group: "管理", Cmd: "/setsecret", Name: "改安全码", Args: []string{"角色", "安全码"}, Kinds: []string{"player", ""}, Hint: "替在线玩家的账号改安全码（4..32 位）"},
-	{Group: "管理", Cmd: "/gift", Name: "禮包碼", Args: []string{"子指令", "批次", "數量", "天數", "石幣", "道具", "每碼次數"}, Kinds: []string{"opt:create|list|disable", "", "", "", "", "", ""}, Defaults: []string{"create", "launch", "10", "30", "5000", "-", "1"}, Hint: "create 批次 數量 天數 石幣 [道具編號x個數,...] [每碼可用次數，0=不限]；list [筆數]；disable 批次。明文只顯示一次，資料庫只存雜湊"},
+	{Group: "管理", Cmd: "/gift", Name: "禮包碼", Args: []string{"子指令", "批次", "數量", "天數", "石幣", "道具", "每碼次數"}, Kinds: []string{"opt:create|list|disable", "", "", "", "", "", ""}, Defaults: []string{"create", "launch", "10", "30", "5000", "-", "1"}, Hint: "create 批次 數量 天數 石幣 [道具編號x個數,...] [每碼可用次數，0=不限]；list [筆數]；disable 批次。新碼明文可在 GM 禮包碼頁面查看/複製（舊碼無法還原）"},
 	{Group: "管理", Cmd: "/daily", Name: "每日獎勵", Args: []string{"子指令", "帳號"}, Kinds: []string{"opt:info|reset", ""}, Defaults: []string{"info", ""}, Hint: "info 查帳號領取狀態；reset 刪今日領取記錄讓他可再領（補償用）"},
 }
 

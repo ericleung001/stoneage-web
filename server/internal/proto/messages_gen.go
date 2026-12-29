@@ -294,6 +294,18 @@ type ArenaReward struct {
 	Count int    `json:"count,omitempty"`
 }
 
+type GiftCodeEntry struct {
+	ID      int    `json:"id,omitempty"`
+	Batch   string `json:"batch,omitempty"`
+	Code    string `json:"code,omitempty"`
+	Reward  string `json:"reward,omitempty"`
+	Uses    int    `json:"uses,omitempty"`
+	MaxUses int    `json:"maxUses,omitempty"`
+	Expires string `json:"expires,omitempty"`
+	Created string `json:"created,omitempty"`
+	Status  string `json:"status,omitempty"`
+}
+
 type SetFlags struct {
 	Flags int `json:"flags,omitempty"`
 }
@@ -726,6 +738,21 @@ type GmDetailReq struct {
 
 func (*GmDetailReq) MsgType() string { return "GmDetailReq" }
 
+type GmGiftReq struct {
+	Cmd       string `json:"cmd,omitempty"`
+	Page      int    `json:"page,omitempty"`
+	Filter    string `json:"filter,omitempty"`
+	Batch     string `json:"batch,omitempty"`
+	Count     int    `json:"count,omitempty"`
+	Days      int    `json:"days,omitempty"`
+	Gold      int    `json:"gold,omitempty"`
+	Item      int    `json:"item,omitempty"`
+	ItemCount int    `json:"itemCount,omitempty"`
+	MaxUses   int    `json:"maxUses,omitempty"`
+}
+
+func (*GmGiftReq) MsgType() string { return "GmGiftReq" }
+
 type Logout struct {
 }
 
@@ -799,6 +826,17 @@ type GmDetail struct {
 }
 
 func (*GmDetail) MsgType() string { return "GmDetail" }
+
+type GmGiftList struct {
+	Entries []GiftCodeEntry `json:"entries,omitempty"`
+	Page    int             `json:"page,omitempty"`
+	Pages   int             `json:"pages,omitempty"`
+	Total   int             `json:"total,omitempty"`
+	Filter  string          `json:"filter,omitempty"`
+	Message string          `json:"message,omitempty"`
+}
+
+func (*GmGiftList) MsgType() string { return "GmGiftList" }
 
 type DuelResult struct {
 	Delta int `json:"delta,omitempty"`
@@ -1475,6 +1513,8 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &GiftRedeem{}
 	case "GmDetailReq":
 		m = &GmDetailReq{}
+	case "GmGiftReq":
+		m = &GmGiftReq{}
 	case "Logout":
 		m = &Logout{}
 	case "OfflineSet":

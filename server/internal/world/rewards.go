@@ -98,6 +98,8 @@ type rewardStore interface {
 	ClaimDailyReward(ctx context.Context, accountID int64, date string, streak int, grant RewardGrant) error
 	DeleteDailyClaim(ctx context.Context, accountID int64, date string) (bool, error)
 	CreateGiftCodes(ctx context.Context, hashes []string, batch string, grant RewardGrant, maxUses int, expiresAt time.Time, createdBy string) error
+	CreateGiftCodesPlain(ctx context.Context, hashes, plains []string, batch string, grant RewardGrant, maxUses int, expiresAt time.Time, createdBy string) error
+	ListGiftCodes(ctx context.Context, filter string, offset, limit int, now time.Time) ([]store.GiftCode, int, error)
 	PeekGiftCode(ctx context.Context, hash string) (store.GiftCode, error)
 	GiftRedeemedBy(ctx context.Context, codeID, accountID int64) (bool, error)
 	RedeemGiftCode(ctx context.Context, accountID int64, hash string, now time.Time) (store.GiftCode, error)
@@ -550,6 +552,7 @@ func (w *World) gmGift(e *entity, f []string, reply func(string, ...any)) {
 		}
 		codes := make([]string, 0, count)
 		hashes := make([]string, 0, count)
+		plains := make([]string, 0, count)
 		seen := map[string]bool{}
 		for len(codes) < count {
 			code, err := newGiftCode()
@@ -563,14 +566,15 @@ func (w *World) gmGift(e *entity, f []string, reply func(string, ...any)) {
 			seen[code] = true
 			codes = append(codes, code)
 			hashes = append(hashes, giftCodeHash(code))
+			plains = append(plains, formatGiftCode(code))
 		}
 		expires := w.now().Add(time.Duration(days) * 24 * time.Hour)
-		if err := rs.CreateGiftCodes(ctx, hashes, batch, grant, maxUses, expires, e.account); err != nil {
+		if err := rs.CreateGiftCodesPlain(ctx, hashes, plains, batch, grant, maxUses, expires, e.account); err != nil {
 			reply("建立禮包碼失敗：%v", err)
 			return
 		}
 		// 明文只在這裡出現一次；審計只記批次 / 數量 / 內容
-		gmReply(e, fmt.Sprintf("【禮包碼】批次 %s 共 %d 個，每個：%s；每碼可用 %s；%s 到期。明文只顯示這一次，請抄下來：",
+		gmReply(e, fmt.Sprintf("【禮包碼】批次 %s 共 %d 個，每個：%s；每碼可用 %s；%s 到期。明文亦可在 GM 禮包碼頁面查看/複製：",
 			batch, count, w.grantText(grant), map[bool]string{true: "不限次", false: fmt.Sprintf("%d 次", maxUses)}[maxUses == 0],
 			expires.In(w.rewardLoc()).Format("2006-01-02 15:04")))
 		for _, code := range codes {
@@ -618,6 +622,160 @@ func (w *World) gmGift(e *entity, f []string, reply func(string, ...any)) {
 	default:
 		reply("用法：/gift create 批次 數量 天數 石幣 [道具] [每碼次數]、/gift list [筆數]、/gift disable 批次")
 	}
+}
+
+
+// ---- GM 禮包碼頁面（GmGiftReq：列表/建立/停用/複製審計；只回 GM）----
+
+const giftPageSize = 12
+
+func (w *World) giftListMsg(e *entity, filter string, page int, message string) *proto.GmGiftList {
+	out := &proto.GmGiftList{Entries: []proto.GiftCodeEntry{}, Filter: filter, Message: message}
+	rs := w.rewards()
+	if rs == nil {
+		out.Message = "禮包碼系統暫時不能用"
+		return out
+	}
+	if page < 0 {
+		page = 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	codes, total, err := rs.ListGiftCodes(ctx, filter, page*giftPageSize, giftPageSize, w.now())
+	if err != nil {
+		w.log.Error("列禮包碼失敗", "char", e.name, "err", err)
+		out.Message = "查禮包碼失敗"
+		return out
+	}
+	out.Total = total
+	out.Pages = max(1, (total+giftPageSize-1)/giftPageSize)
+	out.Page = min(page, out.Pages-1)
+	if out.Page != page { // 超出頁數就重查最後一頁
+		codes, _, _ = rs.ListGiftCodes(ctx, filter, out.Page*giftPageSize, giftPageSize, w.now())
+	}
+	for _, c := range codes {
+		status := "可用"
+		switch {
+		case c.Disabled:
+			status = "已停用"
+		case !c.ExpiresAt.IsZero() && !w.now().Before(c.ExpiresAt):
+			status = "已過期"
+		case c.MaxUses > 0 && c.Uses >= c.MaxUses:
+			status = "已兌換完"
+		case c.Uses > 0:
+			status = "已部分兌換"
+		}
+		exp := "不過期"
+		if !c.ExpiresAt.IsZero() {
+			exp = c.ExpiresAt.In(w.rewardLoc()).Format("2006-01-02")
+		}
+		code := c.Code
+		if code == "" {
+			code = "（舊碼無法顯示明文）"
+		}
+		out.Entries = append(out.Entries, proto.GiftCodeEntry{
+			ID: int(c.ID), Batch: c.Batch, Code: code, Reward: w.grantText(c.Grant),
+			Uses: c.Uses, MaxUses: c.MaxUses, Expires: exp,
+			Created: c.CreatedAt.In(w.rewardLoc()).Format("2006-01-02"), Status: status,
+		})
+	}
+	return out
+}
+
+// GmGift 是 GM 禮包碼頁面的請求。非 GM 一律拒絕並入審計，永不回傳明文。
+func (w *World) GmGift(charID int, m *proto.GmGiftReq) {
+	w.Do(func() {
+		e := w.players[charID]
+		if e == nil {
+			return
+		}
+		if !e.gm {
+			w.log.Warn("不是 GM 的角色送來 GmGiftReq", "char", e.name, "cmd", m.Cmd)
+			w.auditGM(e, "/gift-page "+m.Cmd, "拒絕：不是 GM")
+			return
+		}
+		rs := w.rewards()
+		if rs == nil {
+			e.client.Send(&proto.GmGiftList{Entries: []proto.GiftCodeEntry{}, Message: "禮包碼系統暫時不能用"})
+			return
+		}
+		filter := m.Filter
+		if filter == "" {
+			filter = "all"
+		}
+		switch m.Cmd {
+		case "list":
+			w.auditGM(e, "/gift-page list "+filter, fmt.Sprintf("查看禮包碼列表第 %d 頁", m.Page+1))
+			e.client.Send(w.giftListMsg(e, filter, m.Page, ""))
+		case "copy":
+			// 客戶端複製後回報入審計（不記碼本身，只記批次/範圍）
+			w.auditGM(e, "/gift-page copy "+m.Batch, "複製禮包碼")
+		case "disable":
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			n, err := rs.DisableGiftBatch(ctx, m.Batch)
+			msg := fmt.Sprintf("批次 %s 已停用 %d 碼", m.Batch, n)
+			if err != nil {
+				msg = "停用失敗"
+			}
+			w.auditGM(e, "/gift disable "+m.Batch, msg)
+			e.client.Send(w.giftListMsg(e, filter, m.Page, msg))
+		case "create":
+			msg := w.gmGiftCreate(e, m)
+			e.client.Send(w.giftListMsg(e, "all", 0, msg))
+		default:
+			e.client.Send(w.giftListMsg(e, filter, m.Page, "未知操作"))
+		}
+	})
+}
+
+// gmGiftCreate 由 GM 頁面表單建立禮包碼（道具下拉選一隻 + 數量；石幣可同時有）。
+func (w *World) gmGiftCreate(e *entity, m *proto.GmGiftReq) string {
+	rs := w.rewards()
+	if !giftBatchRe.MatchString(m.Batch) || m.Count < 1 || m.Count > 200 || m.Days < 1 || m.Days > 3650 ||
+		m.MaxUses < 0 || m.MaxUses > 100000 {
+		w.auditGM(e, "/gift create "+m.Batch, "參數不對")
+		return "參數不對：批次 1..32 英數-_、數量 1..200、天數 1..3650、每碼次數 0..100000"
+	}
+	var items []RewardItem
+	if m.Item > 0 {
+		if w.game.Items[m.Item] == nil {
+			return fmt.Sprintf("沒有編號 %d 的道具", m.Item)
+		}
+		if m.ItemCount < 1 || m.ItemCount > 99 {
+			return "道具數量要在 1..99"
+		}
+		items = []RewardItem{{ID: m.Item, Count: m.ItemCount}}
+	}
+	grant := RewardGrant{Gold: m.Gold, Items: items}
+	if err := validateGrant(grant); err != nil {
+		return "獎勵內容不對：" + err.Error()
+	}
+	codes, hashes, plains := []string{}, []string{}, []string{}
+	seen := map[string]bool{}
+	for len(codes) < m.Count {
+		code, err := newGiftCode()
+		if err != nil {
+			return "生成禮包碼失敗"
+		}
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		codes = append(codes, code)
+		hashes = append(hashes, giftCodeHash(code))
+		plains = append(plains, formatGiftCode(code))
+	}
+	expires := w.now().Add(time.Duration(m.Days) * 24 * time.Hour)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := rs.CreateGiftCodesPlain(ctx, hashes, plains, m.Batch, grant, m.MaxUses, expires, e.account); err != nil {
+		w.log.Error("建立禮包碼失敗", "char", e.name, "err", err)
+		return "建立禮包碼失敗"
+	}
+	msg := fmt.Sprintf("已生成批次 %s × %d（%s）", m.Batch, m.Count, w.grantText(grant))
+	w.auditGM(e, "/gift create "+m.Batch, msg)
+	return msg
 }
 
 // gmDaily 處理 /daily 子指令（查 / 重置某帳號今日領取，補償用）。

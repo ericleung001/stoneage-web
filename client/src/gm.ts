@@ -4,7 +4,7 @@
 // 参数的输入方式按 GmItem.kinds（server/internal/world/gm.go 的 gmMenu）：直接打字、从清单挑（道具 / 敌人 / 玩家，
 // 清单向服务端要一次就记着，玩家每次重要）、选自己的宠物、几个固定的选项。服务端的回应（ChatMsg，from "GM"）列在下方。
 
-import type { GmEntry, GmItem, PetInfo, S2CGmDetail, S2CStatus } from "./proto.gen.ts";
+import type { GmEntry, GmItem, PetInfo, S2CGmDetail, S2CGmGiftList, S2CStatus } from "./proto.gen.ts";
 import { ANIM, findAction, type Assets } from "./assets.ts";
 import { FONT, InputBox, measure, wrapBytes, type Ui } from "./ui.ts";
 
@@ -17,6 +17,7 @@ export interface GmHost {
   place(): [number, number, number];  // 楼层、x、y（预设值 $floor / $x / $y）
   status(): S2CStatus | null;         // 预设值 $level、$vit 等
   pets(): PetInfo[];                  // 参数种类 pet
+  gift(req: { cmd: string; page: number; filter: string; batch: string; count: number; days: number; gold: number; item: number; itemCount: number; maxUses: number }): void; // GmGiftReq
   wheel(): number;                    // 本幀滾輪格數（正=向下），清單捲動用
   key(name: string): boolean;         // 本幀按下的鍵（ArrowUp/Down 清單導航）
 }
@@ -26,6 +27,7 @@ const ROW = 22;
 const PICK_ROWS = 10;
 const PICK_TITLE: Record<string, string> = { item: "选择道具", enemy: "选择敌人（给宠物）", player: "选择玩家", skill: "选择宠物技能" };
 const PLAYERS_TAB = "玩家";
+const GIFT_TAB = "禮包碼";
 const HIST_TAB = "记录";
 const PLAYER_ROWS = 14;
 const OPT_ROWS = 3; // 选项（opt: / 宠物）一页最多几行
@@ -77,6 +79,11 @@ export class GmWindow {
   // "玩家"分页：在线玩家清单（GmList "player"），选一个看详情、对他下指令；三个输入框（禁言分钟、道具编号与个数、密码 / 安全码）放在 boxes 里
   private listScroll = 0; // 左清單第一個可見項（group 內序號）
   private drag: { startY: number; startScroll: number; candidate: number; moved: boolean } | null = null;
+  private giftData: S2CGmGiftList | null = null;
+  private giftFilter = "all";
+  private giftItem = 0;
+  private giftItemName = "（不送道具）";
+  private giftMsg = "";
   private pSel = -1;
   private pPage = 0;
   private host: GmHost;
@@ -102,6 +109,7 @@ export class GmWindow {
 
   /** 服务端回来的清单（GmList） */
   setList(kind: string, entries: GmEntry[]) { this.lists.set(kind, entries); }
+  setGiftList(m: S2CGmGiftList) { this.giftData = m; if (m.message) this.giftMsg = m.message; }
 
   show() { if (this.enabled) { this.open = true; this.pick(this.sel); } }
 
@@ -140,7 +148,7 @@ export class GmWindow {
 
   private origin(): [number, number] { return [(800 - W * 64) / 2, (600 - H * 48) / 2]; }
 
-  private groups(): string[] { return [...new Set(this.items.map((i) => i.group)), PLAYERS_TAB, HIST_TAB]; }
+  private groups(): string[] { return [...new Set(this.items.map((i) => i.group)), GIFT_TAB, PLAYERS_TAB, HIST_TAB]; }
 
   private input(x: number, y: number, w: number, onEnter: () => void): InputBox {
     const b = new InputBox(this.host.canvas, x, y, w, 16, { maxLength: 100 });
@@ -274,6 +282,7 @@ export class GmWindow {
         const ry = py + 78 + i * ROW, id = `gm-pk${i}`;
         const label = p.kind === "player" ? e.name : `${e.id}  ${e.name}`;
         if (ui.text(px + 24, ry, label, FONT.WHITE, id)) {
+          if (p.arg === -1) { this.giftItem = e.id; this.giftItemName = `${e.id} ${e.name}`; }
           const b = this.boxes[p.arg];
           if (b) b.value = p.kind === "player" ? e.name : String(e.id);
           this.closePicker();
@@ -339,8 +348,8 @@ export class GmWindow {
     if (!this.open) return;
     if (esc) { if (this.picker) this.closePicker(); else { this.close(); return; } }
     const ui = this.host.ui, [x, y] = this.origin();
-    const it = this.items[this.sel], hist = this.group === HIST_TAB, players = this.group === PLAYERS_TAB;
-    if (!hist && !players && this.boxes.length === 0 && (it?.args?.length ?? 0) > 0) this.pick(this.sel);
+    const it = this.items[this.sel], hist = this.group === HIST_TAB, players = this.group === PLAYERS_TAB, gift = this.group === GIFT_TAB;
+    if (!hist && !players && !gift && this.boxes.length === 0 && (it?.args?.length ?? 0) > 0) this.pick(this.sel);
     this.hideOthers();
     this.backdrop(x, y, W * 64, H * 48); ui.window(x, y, W, H, "gm-wnd");
     rects.push([x, y, x + W * 64, y + H * 48]);
@@ -351,6 +360,7 @@ export class GmWindow {
       const on = g === this.group;
       if (ui.text(tx, y + 44, g, on ? FONT.YELLOW : FONT.AQUA, `gm-g-${g}`) && !on) {
         if (g === HIST_TAB) { this.closePicker(); this.removeBoxes(); this.group = g; this.histPage = -1; }
+        else if (g === GIFT_TAB) this.openGift();
         else if (g === PLAYERS_TAB) this.openPlayers();
         else this.pick(this.items.findIndex((m) => m.group === g));
         return;
@@ -361,6 +371,7 @@ export class GmWindow {
     ui.box(x + 24, y + 66, x + W * 64 - 24, y + 67, "rgba(255,255,255,0.25)", true);
     if (hist) { this.historyFrame(x, y); return; }
     if (players) { this.playersFrame(x, y); return; }
+    if (gift) { this.giftFrame(x, y); if (this.picker) this.pickerFrame(x, y); return; }
     // 这一页的指令：可視區內捲動（清單開着時被清單窗口蓋住，不畫）
     if (!this.picker) this.listFrame(x, y);
     ui.box(x + 150, y + 76, x + 151, y + H * 48 - 24, "rgba(255,255,255,0.25)", true);
@@ -424,6 +435,99 @@ export class GmWindow {
       if (this.listScroll > 0 && ui.text(x + 132, top - 20, "▲", FONT.YELLOW, "gm-list-up")) this.listScroll = gmClampScroll(this.listScroll - 1, count);
       if (this.listScroll < count - GM_LIST_ROWS && ui.text(x + 132, bottom + 2, "▼", FONT.YELLOW, "gm-list-down")) this.listScroll = gmClampScroll(this.listScroll + 1, count);
     }
+  }
+
+
+  // ---------------- "禮包碼"分页 ----------------
+
+  private giftReq(cmd: string, page = this.giftData?.page ?? 0, batch = "") {
+    this.host.gift({ cmd, page, filter: this.giftFilter, batch, count: 0, days: 0, gold: 0, item: 0, itemCount: 0, maxUses: 0 });
+  }
+
+  private openGift() {
+    this.closePicker();
+    this.removeBoxes();
+    this.group = GIFT_TAB;
+    this.giftData = null;
+    const [x, y] = this.origin();
+    const mk = (bx: number, by: number, w: number, v: string) => { const b = this.input(bx, by, w, () => {}); b.value = v; return b; };
+    // boxes: 批次 數量 天數 石幣 每碼次數 道具數量 搜尋批次
+    this.boxes = [
+      mk(x + 76, y + 104, 104, "launch"), mk(x + 252, y + 104, 44, "10"), mk(x + 372, y + 104, 44, "30"),
+      mk(x + 76, y + 134, 104, "5000"), mk(x + 252, y + 134, 44, "1"), mk(x + 372, y + 134, 44, "1"),
+      mk(x + 452, y + 194, 92, ""),
+    ];
+    if (!this.lists.has("item")) this.host.list("item");
+    this.giftReq("list", 0);
+  }
+
+  private copyText(text: string, batch: string) {
+    const done = () => { this.giftMsg = "已複製到剪貼簿"; this.giftReq("copy", this.giftData?.page ?? 0, batch); };
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.append(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch { this.giftMsg = "複製失敗，請手動抄下"; }
+      ta.remove();
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+
+  private giftFrame(x: number, y: number) {
+    const ui = this.host.ui, d = this.giftData;
+    ui.text(x + 28, y + 80, "建立禮包碼", FONT.YELLOW);
+    const lab = (lx: number, ly: number, t: string, bx: number, w: number) => {
+      ui.text(lx, ly, t, FONT.WHITE);
+      ui.box(bx - 4, ly - 3, bx + w + 4, ly + 17, "rgba(0,0,0,0.45)", true);
+      ui.box(bx - 4, ly - 3, bx + w + 4, ly + 17, "rgba(255,255,255,0.35)", false);
+    };
+    lab(x + 28, y + 104, "批次", x + 76, 104); lab(x + 196, y + 104, "數量", x + 252, 44); lab(x + 316, y + 104, "天數", x + 372, 44);
+    lab(x + 28, y + 134, "石幣", x + 76, 104); lab(x + 196, y + 134, "每碼次", x + 252, 44); lab(x + 316, y + 134, "道具數", x + 372, 44);
+    ui.text(x + 28, y + 164, "道具", FONT.WHITE);
+    if (!this.picker && ui.text(x + 76, y + 164, `【${this.giftItemName.length > 16 ? this.giftItemName.slice(0, 16) + "…" : this.giftItemName} ▾】`, FONT.AQUA, "gm-gift-item")) this.openPicker(-1, "item");
+    if (this.giftItem > 0 && ui.text(x + 360, y + 164, "清除道具", FONT.GRAY, "gm-gift-item-clear")) { this.giftItem = 0; this.giftItemName = "（不送道具）"; }
+    if (ui.text(x + 452, y + 164, "【 建立 】", FONT.GREEN, "gm-gift-create")) {
+      const n = (i: number) => parseInt(this.boxes[i]?.value ?? "0", 10) || 0;
+      this.host.gift({ cmd: "create", page: 0, filter: "all", batch: (this.boxes[0]?.value ?? "").trim(),
+        count: n(1), days: n(2), gold: n(3), item: this.giftItem, itemCount: n(5), maxUses: n(4) });
+      this.giftFilter = "all";
+    }
+    // 篩選 + 搜尋 + 複製本頁
+    const filters: [string, string][] = [["all", "全部"], ["active", "可用"], ["used", "已兌完"], ["expired", "已過期"], ["disabled", "已停用"]];
+    let fx = x + 28;
+    for (const [v, t] of filters) {
+      if (ui.text(fx, y + 194, t, this.giftFilter === v ? FONT.YELLOW : FONT.AQUA, `gm-gift-f-${v}`)) { this.giftFilter = v; this.giftReq("list", 0); }
+      fx += measure(t) + 16;
+    }
+    if (ui.text(x + 386, y + 194, "搜尋", FONT.GREEN, "gm-gift-search")) {
+      const q = (this.boxes[6]?.value ?? "").trim();
+      this.giftFilter = q || "all"; this.giftReq("list", 0);
+    }
+    ui.box(x + 448, y + 191, x + 548, y + 211, "rgba(255,255,255,0.35)", false);
+    if (!d) { ui.text(x + 28, y + 224, "讀取中…", FONT.GRAY); }
+    else {
+      d.entries.forEach((e, i) => {
+        const ry = y + 224 + i * 20;
+        const hasCode = !e.code.startsWith("（");
+        ui.text(x + 28, ry, e.code, hasCode ? FONT.WHITE : FONT.GRAY);
+        if (hasCode && ui.text(x + 252, ry, "複製", FONT.GREEN, `gm-gift-copy${i}`)) this.copyText(e.code, e.batch);
+        const meta = `${e.batch} ${e.status} ${e.uses}/${e.maxUses || "∞"} ${e.expires} ${e.reward}`;
+        let metaT = meta;
+        while (metaT && measure(metaT) > 248) metaT = metaT.slice(0, -2) + "…";
+        ui.text(x + 300, ry, metaT, FONT.GRAY);
+        if (ui.hovered(`gm-gift-copy${i}`)) ui.bottomLine = `${e.code}　${e.batch}　${e.reward}　建立 ${e.created}　到期 ${e.expires}`;
+      });
+      const by = y + 224 + 12 * 20 + 4;
+      ui.text(x + 28, by, `共 ${d.total} 個　第 ${d.page + 1} / ${d.pages} 頁`, FONT.AQUA);
+      if (d.page > 0 && ui.text(x + 220, by, "◀上一頁", FONT.YELLOW, "gm-gift-prev")) this.giftReq("list", d.page - 1);
+      if (d.page < d.pages - 1 && ui.text(x + 300, by, "下一頁▶", FONT.YELLOW, "gm-gift-next")) this.giftReq("list", d.page + 1);
+      const codes = d.entries.filter((e) => !e.code.startsWith("（")).map((e) => e.code);
+      if (codes.length && ui.text(x + 400, by, "複製本頁全部", FONT.GREEN, "gm-gift-copyall")) this.copyText(codes.join("\n"), "page");
+      if (ui.text(x + 520, by, "刷新", FONT.YELLOW, "gm-gift-refresh")) this.giftReq("list", d.page);
+    }
+    if (this.giftMsg) ui.text(x + 28, y + H * 48 - 36, this.giftMsg, FONT.GREEN);
+    if (ui.text(x + W * 32 - 28, y + H * 48 - 36, "關　閉", FONT.AQUA, "gm-close")) this.close();
   }
 
   // ---------------- "玩家"分页 ----------------

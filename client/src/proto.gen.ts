@@ -21,6 +21,7 @@ export interface PetResult { slot: number; name: string; exp: number; levelUp: n
 export interface PartyListing { id: number; leaderId: number; leaderName: string; leaderLevel: number; purpose: string; minLevel: number; maxLevel: number; members: number; floorName: string; expiresIn: number; mine: boolean; applied: boolean; }
 export interface PartyApplicant { charId: number; name: string; level: number; floorName: string; sameFloor: boolean; }
 export interface ArenaReward { id: string; name: string; cost: number; gold: number; item: number; count: number; }
+export interface GiftCodeEntry { id: number; batch: string; code: string; reward: string; uses: number; maxUses: number; expires: string; created: string; status: string; }
 
 export interface C2SSetFlags { t: "SetFlags"; flags: number; }
 export interface C2SCardExchange { t: "CardExchange"; }
@@ -85,9 +86,10 @@ export interface C2SRewardReq { t: "RewardReq"; }
 export interface C2SRewardClaim { t: "RewardClaim"; }
 export interface C2SGiftRedeem { t: "GiftRedeem"; code: string; }
 export interface C2SGmDetailReq { t: "GmDetailReq"; kind: string; id: number; }
+export interface C2SGmGiftReq { t: "GmGiftReq"; cmd: string; page: number; filter: string; batch: string; count: number; days: number; gold: number; item: number; itemCount: number; maxUses: number; }
 export interface C2SLogout { t: "Logout"; }
 export interface C2SOfflineSet { t: "OfflineSet"; on: boolean; }
-export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SPartyFinder | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SArenaJoin | C2SArenaLeave | C2SArenaRedeem | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SLogout | C2SOfflineSet;
+export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SPartyFinder | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SArenaJoin | C2SArenaLeave | C2SArenaRedeem | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SGmGiftReq | C2SLogout | C2SOfflineSet;
 export type C2SType = C2S["t"];
 
 export interface S2CFlags { t: "Flags"; flags: number; }
@@ -97,6 +99,7 @@ export interface S2CGmList { t: "GmList"; kind: string; entries: GmEntry[]; }
 export interface S2CQuestLog { t: "QuestLog"; quests: QuestEntry[]; available: QuestEntry[]; }
 export interface S2CRewardStatus { t: "RewardStatus"; enabled: boolean; claimed: boolean; streak: number; day: number; cycle: number; today: string; rewards: string[]; message: string; }
 export interface S2CGmDetail { t: "GmDetail"; kind: string; id: number; image: number; lines: string[]; }
+export interface S2CGmGiftList { t: "GmGiftList"; entries: GiftCodeEntry[]; page: number; pages: number; total: number; filter: string; message: string; }
 export interface S2CDuelResult { t: "DuelResult"; delta: number; dp: number; }
 export interface S2CArenaState { t: "ArenaState"; open: boolean; mode: string; queued: boolean; queueSize: number; points: number; dailyEarned: number; dailyCap: number; nextStart: number; endsAt: number; message: string; rewards: ArenaReward[]; }
 export interface S2CFamilyMsg { t: "FamilyMsg"; text: string; }
@@ -158,7 +161,7 @@ export interface S2CInventory { t: "Inventory"; gold: number; items: InvItem[]; 
 export interface S2COfflineState { t: "OfflineState"; armed: boolean; enabled: boolean; capHours: number; ratePct: number; minMinutes: number; msg: string; }
 export interface S2COfflineSummary { t: "OfflineSummary"; minutes: number; capped: boolean; floorName: string; exp: number; levelUp: number; gold: number; items: string[]; lostItems: number; petExp: number; petLevelUp: number; }
 export interface S2CSpeedUpdate { t: "SpeedUpdate"; step: number; battleSpeed: number; }
-export type S2C = S2CFlags | S2CGmMenu | S2CWorldBoss | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CDuelResult | S2CArenaState | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CPartyFinderBoard | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary | S2CSpeedUpdate;
+export type S2C = S2CFlags | S2CGmMenu | S2CWorldBoss | S2CGmList | S2CQuestLog | S2CRewardStatus | S2CGmDetail | S2CGmGiftList | S2CDuelResult | S2CArenaState | S2CFamilyMsg | S2CFamilyStatus | S2CObjFamily | S2CAddressBook | S2CAddressUpdate | S2CMailRecv | S2CObjAction | S2CObjMind | S2CTradeOpen | S2CTradeItem | S2CTradeGold | S2CTradePet | S2CTradeState | S2CTradeClose | S2CPartyResult | S2CPartyMember | S2CPartyFinderBoard | S2CObjMark | S2CVendorSetup | S2CVendorList | S2CVendorClose | S2CVendorDetail | S2CSound | S2CHelpFlag | S2CBattleJoin | S2CHello | S2CPetSkillResult | S2CError | S2CAuthResult | S2CAccountInfo | S2CAccountResult | S2CServerList | S2CLineSelected | S2CCharListResult | S2CCharCreateResult | S2CSelf | S2CStatus | S2CEnterFloor | S2CMapData | S2CNpcList | S2CPosCorrect | S2CObjAppear | S2CObjDisappear | S2CObjMove | S2CObjTurn | S2CObjSprite | S2CNpcTalk | S2CNpcWindow | S2CShopWindow | S2CChatMsg | S2CPong | S2CBattleStart | S2CBattleTurn | S2CBattleEnd | S2CPets | S2CInventory | S2COfflineState | S2COfflineSummary | S2CSpeedUpdate;
 export type S2CType = S2C["t"];
 
 // 栏位的预设值表（fillDefaults 用）：i 数字、s 字串、b 布林、a 阵列、T:型别、A:型别阵列
@@ -184,6 +187,7 @@ const SCHEMA: Record<string, [string, string][]> = {
   PartyListing: [["id","i"],["leaderId","i"],["leaderName","s"],["leaderLevel","i"],["purpose","s"],["minLevel","i"],["maxLevel","i"],["members","i"],["floorName","s"],["expiresIn","i"],["mine","b"],["applied","b"]],
   PartyApplicant: [["charId","i"],["name","s"],["level","i"],["floorName","s"],["sameFloor","b"]],
   ArenaReward: [["id","s"],["name","s"],["cost","i"],["gold","i"],["item","i"],["count","i"]],
+  GiftCodeEntry: [["id","i"],["batch","s"],["code","s"],["reward","s"],["uses","i"],["maxUses","i"],["expires","s"],["created","s"],["status","s"]],
   Flags: [["flags","i"]],
   GmMenu: [["items","A:GmItem"]],
   WorldBoss: [["state","s"],["name","s"],["floor","i"],["floorName","s"],["x","i"],["y","i"],["hp","i"],["maxHp","i"],["endsAt","i"],["participants","i"]],
@@ -191,6 +195,7 @@ const SCHEMA: Record<string, [string, string][]> = {
   QuestLog: [["quests","A:QuestEntry"],["available","A:QuestEntry"]],
   RewardStatus: [["enabled","b"],["claimed","b"],["streak","i"],["day","i"],["cycle","i"],["today","s"],["rewards","a"],["message","s"]],
   GmDetail: [["kind","s"],["id","i"],["image","i"],["lines","a"]],
+  GmGiftList: [["entries","A:GiftCodeEntry"],["page","i"],["pages","i"],["total","i"],["filter","s"],["message","s"]],
   DuelResult: [["delta","i"],["dp","i"]],
   ArenaState: [["open","b"],["mode","s"],["queued","b"],["queueSize","i"],["points","i"],["dailyEarned","i"],["dailyCap","i"],["nextStart","i"],["endsAt","i"],["message","s"],["rewards","A:ArenaReward"]],
   FamilyMsg: [["text","s"]],

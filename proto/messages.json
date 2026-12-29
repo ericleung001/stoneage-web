@@ -43,7 +43,8 @@
       ["purpose", "string"], ["minLevel", "int"], ["maxLevel", "int"], ["members", "int"], ["floorName", "string"],
       ["expiresIn", "int"], ["mine", "bool"], ["applied", "bool"]],
     "PartyApplicant": [["charId", "int"], ["name", "string"], ["level", "int"], ["floorName", "string"], ["sameFloor", "bool"]],
-    "ArenaReward": [["id", "string"], ["name", "string"], ["cost", "int"], ["gold", "int"], ["item", "int"], ["count", "int"]]
+    "ArenaReward": [["id", "string"], ["name", "string"], ["cost", "int"], ["gold", "int"], ["item", "int"], ["count", "int"]],
+    "GiftCodeEntry": [["id", "int"], ["batch", "string"], ["code", "string"], ["reward", "string"], ["uses", "int"], ["maxUses", "int"], ["expires", "string"], ["created", "string"], ["status", "string"]]
   },
   "c2s": {
     "SetFlags": [["flags", "int"]],
@@ -111,6 +112,7 @@
     "RewardClaim": [],
     "GiftRedeem": [["code", "string"]],
     "GmDetailReq": [["kind", "string"], ["id", "int"]],
+    "GmGiftReq": [["cmd", "string"], ["page", "int"], ["filter", "string"], ["batch", "string"], ["count", "int"], ["days", "int"], ["gold", "int"], ["item", "int"], ["itemCount", "int"], ["maxUses", "int"]],
     "Logout": [],
     "OfflineSet": [["on", "bool"]]
   },
@@ -122,6 +124,7 @@
     "QuestLog": [["quests", "QuestEntry[]"], ["available", "QuestEntry[]"]],
     "RewardStatus": [["enabled", "bool"], ["claimed", "bool"], ["streak", "int"], ["day", "int"], ["cycle", "int"], ["today", "string"], ["rewards", "string[]"], ["message", "string"]],
     "GmDetail": [["kind", "string"], ["id", "int"], ["image", "int"], ["lines", "string[]"]],
+    "GmGiftList": [["entries", "GiftCodeEntry[]"], ["page", "int"], ["pages", "int"], ["total", "int"], ["filter", "string"], ["message", "string"]],
 
 
 
