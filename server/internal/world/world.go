@@ -108,6 +108,8 @@ type entity struct {
 	metamo       *metamoState       // 变身中（itemuse.go）
 	level        int                // 地上的宠物的等级（滑鼠停着时显示）
 	offlineArmed bool               // 已开启离线挂机（offline.go）：下线时开始累积，走出遇敌区域自动取消
+	companionOf  *entity            // 陪練公仔召喚的金牌陪練（starter.go）：主人實體；真人 nil
+	levelSpotAt  time.Time          // 練級傳送冷卻到呢個時間（levelspot.go）
 }
 
 // hidden：按时间出现的人不在的时候（图号 9999）看不到。
@@ -137,6 +139,7 @@ type World struct {
 	// groundSeq 编地上物的 id（groundIDBase 起）；ticks 是时钟跳了几次（5 秒一次）
 	groundSeq, ticks int
 	partyWarping     bool // 正在把队员跟着队长传送
+	companionSeq     int  // 陪練實體編號序號（starter.go，companionIDBase 起）
 	battleSeq        int  // 战斗的编号（地图上的战斗记号 CG_VS_MARK 按它轮换）
 	// GMs 是 config.yaml 的 gms：这些账号（登录用的账号名，不分大小写）上线的角色是 GM，
 	// 有 GM 指令选单、能用 GM 指令（gm.go）；别的玩家收不到选单，送来的指令也不执行
@@ -180,6 +183,7 @@ type World struct {
 
 // New 创建一条线路的世界。seed 决定 NPC 的随机出生位置（不同线路的 NPC 站位可以不同）。
 func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
+	ensureDollDef(game) // 陪練公仔合成道具定義（starter.go）
 	w := &World{game: game, db: db, log: log, cmds: make(chan func(), 1024),
 		floors: map[int]map[int]*entity{}, players: map[int]*entity{}, now: time.Now,
 		rnd: rand.New(rand.NewPCG(uint64(seed), 1)), saves: make(chan func(), 4096), started: time.Now(),
@@ -382,6 +386,7 @@ func (w *World) Enter(c store.Character, cl Client) {
 		e.addExp = parseAddExp(c.AddExp)
 		e.book = parseAddressBook(c.AddressBook)
 		e.fmc = parseFmChar(c.Family)
+		w.grantStarterPack(e) // 新手包（新創+已開角色補送，台賬防重複；starter.go）
 		offlineSum := w.claimOffline(e) // 离线挂机领取（道具/宠物/家族都解析好之后、送状态之前，结算后资料就是新的）
 		e.sprite = w.equipSprite(e)
 		e.fs = fsParty | fsAllServ // 上线时组队开着（_ALWAYS_TEAM_OPEN），交易、名片关着（char.c CHAR_ISTRADE / ISTRADECARD = 0）；星球频道收得到
@@ -480,6 +485,7 @@ func (w *World) leave(e *entity) {
 	w.cancelTrade(e)
 	w.vendorClear(e)
 	w.dropItemsAtLogout(e)
+	w.despawnCompanionsOf(e) // 陪練跟主人下線消失（starter.go）
 	w.leaveParty(e, true) // _CHAR_logout：CHAR_DischargeParty
 	if o := w.followPetOf(e); o != nil {
 		w.pickupFollowPet(e, o) // 下线收回溜着的宠物（栏位满了就留在地上，回来还能右键收回）
@@ -905,6 +911,9 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 		}
 		e.chatTokens--
 		if w.offlineChat(e, text) { // /offline 是所有玩家都能用的指令，不是 GM 指令
+			return
+		}
+		if w.levelSpotChat(e, text) { // /levelspot 新手練級傳送（levelspot.go）
 			return
 		}
 		if e.gm && strings.HasPrefix(text, "/") && w.gmCommand(e, text) {

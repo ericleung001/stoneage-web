@@ -1,5 +1,5 @@
 // 新手指南內容與提示邏輯測試。運行：node client/test/guide.test.ts
-import { GUIDE_SECTIONS, LOGIN_ANNOUNCE, LOGIN_TUTORIAL, shouldShowGuideHint, wrapGuideText } from "../src/guide.ts";
+import { GUIDE_SECTIONS, LEVEL_SPOTS, LOGIN_ANNOUNCE, LOGIN_TUTORIAL, recommendedSpot, shouldShowGuideHint, wrapGuideText } from "../src/guide.ts";
 import { display, setLang } from "../src/i18n.ts";
 
 let fail = 0;
@@ -39,6 +39,13 @@ const wrapped = wrapGuideText("组队练级与打任务怪都比单人稳，尤�
 ok(wrapped.every((l) => [...l].length <= 10), "折行不超闊");
 ok(wrapped.join("") === "组队练级与打任务怪都比单人稳，尤其新手期先组队再走远路。", "折行不丟字");
 ok(wrapGuideText("Ctrl+P 宠物窗口", 27).length === 1, "短句不折行");
+
+// 練級推薦地點：六段齊全、按等級推薦正確
+ok(LEVEL_SPOTS.length === 6 && LEVEL_SPOTS[0].min === 1 && LEVEL_SPOTS[5].max === 120, "練級地點六段 1-120");
+ok(recommendedSpot(1) === 0 && recommendedSpot(25) === 0 && recommendedSpot(26) === 1
+  && recommendedSpot(58) === 2 && recommendedSpot(100) === 4 && recommendedSpot(120) === 5
+  && recommendedSpot(140) === 5, "按等級推薦地點正確");
+ok(all.includes("陪练公仔") && all.includes("金牌陪练"), "指南包含陪練公仔說明");
 
 console.log(fail ? `${fail} 项失败` : "全部通过");
 process.exit(fail ? 1 : 0);

@@ -63,6 +63,7 @@ func setup(t *testing.T) (*World, store.Store, *data.Game) {
 		t.Fatal(err)
 	}
 	w := New(gameOnce.g, db, slog.New(slog.NewTextHandler(io.Discard, nil)), 1)
+	w.Rules.Starter.Enabled = false // 測試預設唔派新手包（starter_test.go 自己開）
 	ctx, cancel := context.WithCancel(context.Background())
 	go w.Run(ctx)
 	t.Cleanup(func() { cancel(); db.Close() })

@@ -52,13 +52,16 @@ export interface PanelHost {
   partyFinder(): void;               // 组队招募板窗口（partyfinder.ts）
   mailLamp(): boolean;
   chat(text: string, color: string): void;
+  level(): number;                   // 自己等級（指南練級推薦）
+  trans(): number;                   // 自己轉生次數
+  chatCommand(text: string): void;   // 送聊天指令俾服務端（如 /levelspot）
 }
 
 export class FieldPanel {
   private host: PanelHost;
   private pushAt = 0;
   etcOpen = false;          // menuBtn：游戏设定窗口
-  readonly guide = new GuideWindow(); // 新手指南（guide.ts）：左上入口钮 + 第一次进游戏的提示横额
+  readonly guide = new GuideWindow(() => ({ level: this.host.level(), trans: this.host.trans() }), (t) => this.host.chatCommand(t)); // 新手指南（guide.ts）：左上入口钮 + 第一次进游戏的提示横额
   private channelPage = false; // 频道开关（替换掉主窗口）
   private pendingFs = false;   // etcSwitchChangeFlag
   constructor(host: PanelHost) { this.host = host; }

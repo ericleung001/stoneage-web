@@ -94,6 +94,8 @@ func (w *World) ItemUse(charID, slot, target int) {
 			return
 		}
 		switch def.UseFunc {
+		case dollUseFunc: // 陪練公仔：召喚金牌陪練，唔消耗（starter.go）
+			w.useDoll(e)
 		case "ITEM_useRecovery":
 			w.useRecoveryField(e, who, slot, def, pet)
 		case "ITEM_useSkillCanned":

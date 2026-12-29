@@ -71,7 +71,7 @@ func (w *World) watchEntry(e, target *entity) {
 		w.sysMsg(e, "无法观战。", colorYellow)
 		return
 	}
-	for _, m := range w.battleMembers(e) {
+	for _, m := range w.battleMembers(e, false) { // 陪練唔觀戰
 		if m.fight == nil && m.watch == nil && m.floor == e.floor {
 			w.startWatch(m, room)
 		}

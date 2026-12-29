@@ -144,11 +144,16 @@ func (w *World) startBattle(e *entity, a *data.EncountArea) {
 // startBattleWith 是 BATTLE_CreateVsEnemy 共用的部分：e 对已经产生好、排好位置的 enemies 开打。
 // npc、onEnd 见 fight；有 onEnd 的战斗不判定偷袭（BATTLE_SurpriseCheck：WinFunc 不为 NULL 时返回 0）。
 func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entity, onEnd func(result string, members []*entity)) *battleRoom {
+	return w.startBattleWithCompanions(e, enemies, npc, onEnd, true)
+}
+
+// startBattleWithCompanions 同 startBattleWith，companions=false 時陪練唔入場（世界 Boss）。
+func (w *World) startBattleWithCompanions(e *entity, enemies []*battle.Fighter, npc *entity, onEnd func(result string, members []*entity), companions bool) *battleRoom {
 	b := battle.New(w.rnd)
 	b.GuardScale, b.NoEnemyGuard = w.Rules.EnemyGuardRate, w.Rules.EnemyGuardRate <= 0
 	w.battleSeq++
 	room := &battleRoom{b: b, started: w.now(), npc: npc, onEnd: onEnd, no: w.battleSeq}
-	for i, m := range w.battleMembers(e) { // 队长在 0，队员依序 1..4（BATTLE_CreateVsEnemy 的 BATTLE_PartyNewEntry）
+	for i, m := range w.battleMembers(e, companions) { // 队长在 0，队员依序 1..4（BATTLE_CreateVsEnemy 的 BATTLE_PartyNewEntry）
 		w.joinRoom(room, m, i)
 	}
 	for _, f := range enemies {
@@ -195,6 +200,10 @@ func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entit
 
 // joinRoom 让 m 站到位置 slot（宠物在 slot+5）。
 func (w *World) joinRoom(room *battleRoom, m *entity, slot int) {
+	w.syncCompanion(m) // 陪練等級/轉生跟主人（上限 0轉100級；真人 no-op）
+	if m.companionOf != nil {
+		m.char.HP, m.char.MP = -1, 100 // 陪練每場回滿，倒下唔會永久死亡
+	}
 	w.cancelTrade(m)
 	m.clearAction()
 	b := room.b
@@ -472,6 +481,7 @@ func (w *World) BattlePetCommand(charID, skill, target int) {
 
 // tryResolve：这场战斗里每个玩家还在场上的人与宠物都下了指令就结算（BATTLE_ActionSelectCheck）。
 func (w *World) tryResolve(room *battleRoom) {
+	w.fillCompanionCommands(room) // 陪練 AI 落指令（starter.go）
 	for _, m := range room.members {
 		ft := m.fight
 		if ft.b.F[ft.slot].Alive() && ft.cmd == nil {
@@ -631,6 +641,21 @@ func (w *World) endMember(e *entity, win int) string {
 	ft := e.fight
 	e.fight = nil
 	p := ft.b.F[ft.slot]
+	if e.companionOf != nil {
+		// 陪練結算：唔攞經驗/戰利品/DP、唔存檔；回滿 HP/MP 等下場（starter.go）
+		e.char.HP, e.char.MP = -1, 100
+		w.broadcastMark(e)
+		if p.Escaped {
+			w.despawnCompanion(e)
+		}
+		if win == ft.slot/battle.SideOffset {
+			return "win"
+		}
+		if p.Escaped {
+			return "escape"
+		}
+		return "lose"
+	}
 	res := &proto.BattleEnd{Result: "lose"}
 	switch {
 	case p.Escaped:
@@ -734,7 +759,7 @@ func (w *World) battleExp(e *entity, ft *fight) (char, pet, ride int) {
 			if x == nil || !x.Enemy() || x.HP > 0 || x.Captured {
 				continue
 			}
-			credited := x.KilledBy == ft.slot || x.KilledBy == ft.slot+5
+			credited := x.KilledBy == ft.slot || x.KilledBy == ft.slot+5 || w.companionKillCredit(e, ft, x.KilledBy)
 			if x.ComboDefeat() {
 				credited = x.ComboHousehold(f)
 			}
@@ -749,7 +774,7 @@ func (w *World) battleExp(e *entity, ft *fight) (char, pet, ride int) {
 		if x == nil || !x.Enemy() || x.HP > 0 || x.Captured {
 			continue
 		}
-		charCredit, rideCredit := x.KilledBy == ft.slot, x.KilledRide
+		charCredit, rideCredit := x.KilledBy == ft.slot || w.companionKillCredit(e, ft, x.KilledBy), x.KilledRide
 		if x.ComboDefeat() {
 			charCredit, rideCredit = x.ComboParticipant(f)
 		}
@@ -950,6 +975,9 @@ func (w *World) abandonBattle(e *entity) {
 		pf.Escaped = true
 	}
 	e.char.HP, e.char.MP = max(1, p.HP), p.MP
+	if e.companionOf != nil {
+		e.char.HP, e.char.MP = -1, 100 // 陪練唔存檔、回滿
+	}
 	e.char.Magic = magicString(e.magic)
 	w.settleRide(e, ft)
 	if pf := ft.b.F[ft.slot+5]; ft.pet >= 0 && pf != nil && e.pets.Pets[ft.pet] != nil {
@@ -957,7 +985,9 @@ func (w *World) abandonBattle(e *entity) {
 		e.char.Pets = e.pets.String()
 	}
 	e.fight = nil
-	w.saveProgress(e)
+	if e.companionOf == nil {
+		w.saveProgress(e)
+	}
 	switch {
 	case len(room.members) == 0:
 		if room.timer != nil {

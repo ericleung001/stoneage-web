@@ -238,7 +238,7 @@ func arenaInParty(e *entity) bool {
 	}
 	n := 0
 	for _, m := range e.party.slots {
-		if m != nil {
+		if m != nil && m.companionOf == nil { // 陪練唔算隊友、唔阻排隊（開打前收走）
 			n++
 		}
 	}
@@ -329,6 +329,11 @@ func (w *World) arenaPick(need int) []*entity {
 
 // arenaStart 開一場擂台戰：重用決鬥 PvP 房間設定，兩隊各站一邊。
 func (w *World) arenaStart(mode string, teamA, teamB []*entity) {
+	for _, team := range [][]*entity{teamA, teamB} {
+		for _, e := range team {
+			w.despawnCompanionsOf(e) // 陪練唔打排位（starter.go）
+		}
+	}
 	w.arena.seq++
 	m := &arenaMatch{
 		id:      fmt.Sprintf("arena-%s-%s-%d", w.arenaDay(), w.Name, w.arena.seq),
