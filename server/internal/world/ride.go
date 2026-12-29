@@ -197,6 +197,7 @@ func (w *World) mount(e *entity) *battle.Mount {
 		return nil
 	}
 	d, _ := w.petDerive(p)
+	d.Atk, d.Def, d.Quick = w.petRankApplyStats(w.petRankBonusFor(e, e.pets.Ride), d.Atk, d.Def, d.Quick) // 排行榜單項 %（petrank.go）
 	return &battle.Mount{Name: p.displayName(), Level: p.Level, HP: max(0, min(p.HP, d.HP)), MaxHP: d.HP,
 		Atk: d.Atk, Def: d.Def, Quick: d.Quick, Attr: p.Attr, Base: [4]float64{float64(p.Vital), float64(p.Str), float64(p.Tgh), float64(p.Dex)}}
 }

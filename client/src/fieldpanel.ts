@@ -53,6 +53,7 @@ export interface PanelHost {
   actions(): void;                   // 动作窗口
   quests(): void;                    // 任务查询窗口（quests.ts）
   partyFinder(): void;               // 组队招募板窗口（partyfinder.ts）
+  petRank(): void;                   // 宠物排行榜窗口（petrank.ts）
   mailLamp(): boolean;
   chat(text: string, color: string): void;
   level(): number;                   // 自己等級（指南練級推薦）
@@ -139,6 +140,15 @@ export class FieldPanel {
     ui.text(pf.x + Math.max(6, (pf.w - measure(display("组队招募"))) / 2), pf.y + 7, "组队招募", FONT.YELLOW);
     if (ui.clicked("fp-partyfinder")) h.partyFinder();
     tip("fp-partyfinder", "组队招募：发布招募或申请加入别人的队伍。");
+    // 宠物排行榜（新功能）：左上快捷直排第四个掣（组队招募下面，shortcuts.ts 統一版面）
+    const pr = shortcutLayout(VIEW_W).petRank;
+    ui.box(pr.x, pr.y, pr.x + pr.w, pr.y + pr.h, ui.hovered("fp-petrank") ? "rgba(70,90,140,0.92)" : "rgba(40,52,84,0.92)", true);
+    ui.box(pr.x, pr.y, pr.x + pr.w, pr.y + pr.h, "rgba(255,255,255,0.45)", false);
+    rects.push([pr.x - 4, pr.y - 4, pr.x + pr.w + 4, pr.y + pr.h + 4]);
+    ui.hitBox(pr.x, pr.y, pr.x + pr.w, pr.y + pr.h, "fp-petrank", false);
+    ui.text(pr.x + Math.max(6, (pr.w - measure(display("宠物排行"))) / 2), pr.y + 7, "宠物排行", FONT.YELLOW);
+    if (ui.clicked("fp-petrank")) h.petRank();
+    tip("fp-petrank", "宠物排行榜：按品种看总战力与攻防敏头三名。");
     this.guide.frameEntry(ui); // 左上「新手指南」入口 + 第一次的提示横额（不挡操作）
   }
 

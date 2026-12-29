@@ -248,8 +248,10 @@ func (w *World) petFighter(e *entity, idx, slot int) *battle.Fighter {
 	for i := range attr {
 		attr[i] = max(0, min(100, p.Attr[i]+attr[i]))
 	}
+	bonus := w.petRankBonusFor(e, idx) // 寵物排行榜加成（petrank.go）：單項 % 疊加，排名本身用加成前值
+	d.Atk, d.Def, d.Quick = w.petRankApplyStats(bonus, d.Atk, d.Def, d.Quick)
 	f := &battle.Fighter{Slot: slot, Name: p.displayName(), Sprite: p.Sprite, Level: p.Level,
-		HP: max(0, min(p.HP, d.HP)), MaxHP: d.HP, Atk: d.Atk, Def: d.Def, Quick: d.Quick, Attr: attr,
+		HP: max(0, min(p.HP, d.HP)), MaxHP: d.HP, Atk: d.Atk, Def: d.Def, Quick: d.Quick, Attr: attr, AuraRank: bonus.TotalRank,
 		Base: [4]float64{float64(p.Vital), float64(p.Str), float64(p.Tgh), float64(p.Dex)},
 		Pet:  true, RosterPet: &p.battleIdentity, CharID: int(e.char.ID), Loyalty: w.petLoyalty(e, p), Rare: p.Rare, Weapon: -1}
 	if p.Mag == nil {
@@ -259,6 +261,9 @@ func (w *World) petFighter(e *entity, idx, slot int) *battle.Fighter {
 	f.TempNo = p.TempNo // 鞭炮按宠物模板认
 	for i := range p.Resist {
 		f.Resist[i+1] = p.Resist[i]
+	}
+	if bonus.TotalRank >= 1 && bonus.TotalRank <= 3 { // 總戰力頭三名：出戰五抗（毒/眠/石/醉/亂）
+		petRankApplyResist(f, w.Rules.PetRank.TotalResist[bonus.TotalRank-1])
 	}
 	for i, id := range p.Skills {
 		if id >= 0 && i < petSkillMax {
@@ -319,6 +324,7 @@ func (w *World) sendPets(e *entity) {
 
 // petsChanged：宠物栏变了，序列化、通知并存档。
 func (w *World) petsChanged(e *entity) {
+	w.petRankInvalidate() // 寵物排行榜快照失效，下次用先重算（petrank.go）
 	e.char.Pets = e.pets.String()
 	w.sendPets(e)
 	w.saveProgress(e)

@@ -86,6 +86,7 @@ type BattleFighter struct {
 	RideHp     int    `json:"rideHp,omitempty"`
 	RideMaxHp  int    `json:"rideMaxHp,omitempty"`
 	FallSprite int    `json:"fallSprite,omitempty"`
+	AuraRank   int    `json:"auraRank,omitempty"`
 }
 
 type InvItem struct {
@@ -294,6 +295,38 @@ type ArenaReward struct {
 	Count int    `json:"count,omitempty"`
 }
 
+type PetRankSpecies struct {
+	Species int    `json:"species,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Count   int    `json:"count,omitempty"`
+	Sprite  int    `json:"sprite,omitempty"`
+}
+
+type PetRankEntry struct {
+	Rank      int    `json:"rank,omitempty"`
+	Board     string `json:"board,omitempty"`
+	Species   int    `json:"species,omitempty"`
+	PetName   string `json:"petName,omitempty"`
+	FreeName  string `json:"freeName,omitempty"`
+	OwnerName string `json:"ownerName,omitempty"`
+	Level     int    `json:"level,omitempty"`
+	Trans     int    `json:"trans,omitempty"`
+	Sprite    int    `json:"sprite,omitempty"`
+	HP        int    `json:"hp,omitempty"`
+	Atk       int    `json:"atk,omitempty"`
+	Def       int    `json:"def,omitempty"`
+	Agi       int    `json:"agi,omitempty"`
+	Total     int    `json:"total,omitempty"`
+	Attrs     []int  `json:"attrs,omitempty"`
+	Resist    []int  `json:"resist,omitempty"`
+	Bonus     string `json:"bonus,omitempty"`
+	TotalRank int    `json:"totalRank,omitempty"`
+	StatRank  int    `json:"statRank,omitempty"`
+	Init      []int  `json:"init,omitempty"`
+	Grow      []int  `json:"grow,omitempty"`
+	Predict   []int  `json:"predict,omitempty"`
+}
+
 type GiftCodeEntry struct {
 	ID      int    `json:"id,omitempty"`
 	Batch   string `json:"batch,omitempty"`
@@ -378,6 +411,12 @@ type PartyKick struct {
 }
 
 func (*PartyKick) MsgType() string { return "PartyKick" }
+
+type PetRankReq struct {
+	Species int `json:"species,omitempty"`
+}
+
+func (*PetRankReq) MsgType() string { return "PetRankReq" }
 
 type PartyFinder struct {
 	Cmd      string `json:"cmd,omitempty"`
@@ -980,6 +1019,15 @@ type PartyMember struct {
 
 func (*PartyMember) MsgType() string { return "PartyMember" }
 
+type PetRankBoard struct {
+	Enabled  bool             `json:"enabled,omitempty"`
+	Species  []PetRankSpecies `json:"species,omitempty"`
+	Selected int              `json:"selected,omitempty"`
+	Entries  []PetRankEntry   `json:"entries,omitempty"`
+}
+
+func (*PetRankBoard) MsgType() string { return "PetRankBoard" }
+
 type PartyFinderBoard struct {
 	Listings   []PartyListing   `json:"listings,omitempty"`
 	Applicants []PartyApplicant `json:"applicants,omitempty"`
@@ -1409,6 +1457,8 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &Party{}
 	case "PartyKick":
 		m = &PartyKick{}
+	case "PetRankReq":
+		m = &PetRankReq{}
 	case "PartyFinder":
 		m = &PartyFinder{}
 	case "Vendor":

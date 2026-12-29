@@ -173,6 +173,7 @@ type World struct {
 	timeMen    []*entity          // 按时间换图的 NPC（TimeMan）
 	quizzes    map[int]*quizState // 角色 ID → 正在进行的猜谜（quiz.go）
 	pf         *partyFinder       // 组队招募板（partyfinder.go，懒建立，只在内存）
+	petRank    *petRankState      // 寵物排行榜快照（petrank.go，衍生資料，唔存檔）
 	fam        *Families          // 家族（所有线路共用，family.go）
 	events     *EventManager      // 限时活动（所有线路共用，activity.go）；nil = 没有活动
 	// inbox 是别的线路送来的事（post），世界协程在 Do 之后与 wake 时做
