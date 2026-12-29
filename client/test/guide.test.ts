@@ -7,7 +7,7 @@ const ok = (cond: boolean, what: string) => { console.log(`${cond ? "✓" : "✗
 
 // 章節齊全：练级、宠物捕捉与交换、骑乘、组队、转生、活动
 const ids = GUIDE_SECTIONS.map((s) => s.id);
-ok(JSON.stringify(ids) === JSON.stringify(["leveling", "pets", "riding", "party", "rebirth", "events"]), "六章齊全且順序正確");
+ok(JSON.stringify(ids) === JSON.stringify(["leveling", "teleport", "pets", "riding", "party", "rebirth", "events"]), "七章齊全且順序正確（含傳送列表）");
 const all = GUIDE_SECTIONS.map((s) => s.title + s.lines.join("")).join("");
 for (const kw of ["记录点", "任务查询", "捕捉", "交易", "骑乘", "忠诚", "组队", "80 级", "精灵王", "守护兽", "活动", "公告"])
   ok(all.includes(kw), `指南內容包含「${kw}」`);
@@ -25,10 +25,10 @@ for (const s of GUIDE_SECTIONS) ok(LOGIN_TUTORIAL.some(([h]) => h === s.title), 
 
 // TC/SC：源文字簡體，繁體模式經 i18n 轉換、簡體原樣
 setLang("zh-Hant");
-ok(display(GUIDE_SECTIONS[1].title) === "寵物捕捉與交換", "繁體模式轉換章節標題");
+ok(display(GUIDE_SECTIONS.find((x) => x.id === "pets")!.title) === "寵物捕捉與交換", "繁體模式轉換章節標題");
 ok(display("组队练级") === "組隊練級", "繁體模式轉換內容");
 setLang("zh-Hans");
-ok(display(GUIDE_SECTIONS[1].title) === "宠物捕捉与交换", "簡體模式原樣");
+ok(display(GUIDE_SECTIONS.find((x) => x.id === "pets")!.title) === "宠物捕捉与交换", "簡體模式原樣");
 
 // 第一次提示：未看過先顯示，看過（"1"）不再顯示
 ok(shouldShowGuideHint(null) && shouldShowGuideHint("") && shouldShowGuideHint("0"), "未看過顯示提示");
