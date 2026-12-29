@@ -14,6 +14,7 @@ import { LANGS, getLang, setLang } from "./i18n.ts";
 import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
+import { lineAvailable } from "./lines.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -148,9 +149,14 @@ export class LoginScreen implements Screen {
     const list = await net.once("ServerList");
     this.app.groups = list.groups;
     const resume = loadResume();
-    if (resume && this.app.groups.some((g) => g.lines.some((l) => l.id === resume.line))) {
+    if (resume && lineAvailable(this.app.groups, resume.line)) {
       net.send({ t: "SelectLine", id: resume.line });
-      const sel = await net.once("LineSelected");
+      // 啱啱俾 Admin 關咗線：server 回 Error line_closed，唔好等 LineSelected 等到超時
+      const sel = await Promise.race([
+        net.once("LineSelected"),
+        net.once("Error").then((e) => { throw new Error(e.message); }),
+      ]).catch(() => null);
+      if (!sel) { this.app.go(new LineScreen(this.app)); return true; }
       this.app.lineName = sel.name; this.app.lineId = sel.id;
       net.send({ t: "CharList" });
       await net.once("CharListResult");
@@ -491,13 +497,22 @@ export class LineScreen implements Screen {
     if (this.busy || !this.app.net) return;
     this.busy = true;
     const net = this.app.net, line = this.app.groups[this.group].lines[i];
-    net.send({ t: "SelectLine", id: line.id });
-    const sel = await net.once("LineSelected");
-    this.app.lineName = sel.name; this.app.lineId = sel.id;
-    net.send({ t: "CharList" });
-    await net.once("CharListResult");
-    this.busy = false;
-    this.app.go(new CharSelectScreen(this.app));
+    try {
+      net.send({ t: "SelectLine", id: line.id });
+      // 線俾 Admin 關咗：server 回 Error（main.ts 會彈訊息，經 i18n 顯示），留喺選線畫面
+      const sel = await Promise.race([
+        net.once("LineSelected"),
+        net.once("Error").then((e) => { throw new Error(e.message); }),
+      ]);
+      this.app.lineName = sel.name; this.app.lineId = sel.id;
+      net.send({ t: "CharList" });
+      await net.once("CharListResult");
+      this.app.go(new CharSelectScreen(this.app));
+    } catch {
+      // 錯誤訊息已由 Error 處理彈出；唔好卡住 busy
+    } finally {
+      this.busy = false;
+    }
   }
 }
 

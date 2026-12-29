@@ -88,6 +88,10 @@ var gmMenu = []proto.GmItem{
 		Hint: "列出全部線嘅移動／戰鬥速度倍率"},
 	{Group: "管理", Cmd: "/speed", Name: "調節速度", Args: []string{"線", "種類", "倍率"}, Kinds: []string{"opt:1|2|3|all", "opt:walk|battle|both", ""}, Defaults: []string{"all", "both", "1.5"},
 		Hint: "逐線調移動（walk）／戰鬥（battle）速度 0.5..3，預設 1.5；移動即時生效、戰鬥下一場生效，持久化跨重啟，入審計"},
+	{Group: "管理", Cmd: "/line", Name: "線路狀態", Args: []string{"動作"}, Kinds: []string{"opt:status"}, Defaults: []string{"status"},
+		Hint: "列出全部線（Server）嘅開啟／關閉狀態"},
+	{Group: "管理", Cmd: "/line", Name: "開關線路", Args: []string{"線", "開關"}, Kinds: []string{"opt:1|2|3", "opt:on|off"}, Defaults: []string{"2", "off"},
+		Hint: "開／關指定線：關閉後登入清單唔顯示、在線玩家寬限後存檔踢走；最後一條開啟中嘅線唔准關；持久化跨重啟，入審計"},
 	{Group: "管理", Cmd: "/who", Name: "在线玩家", Hint: "列出这条线路上的玩家与所在楼层"},
 	{Group: "管理", Cmd: "/look", Name: "查看玩家", Args: []string{"角色"}, Kinds: []string{"player"}, Hint: "等级、位置、HP、石币、声望、DP、宠物"},
 	{Group: "管理", Cmd: "/mute", Name: "禁言", Args: []string{"角色", "分钟"}, Kinds: []string{"player", ""}, Defaults: []string{"", "10"}, Hint: "这段时间不能说话；0 分钟是解除。持久化，重登也还在（最多 43200 分钟 = 30 天）"},
@@ -334,6 +338,8 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		} else {
 			reply("来到 %s 身边", t.name)
 		}
+	case "/line": // /line [status] | <線> on|off（line.go；審計由 gmCommand 包一層記）
+		reply("%s", w.gmLine(f[1:]))
 	case "/who":
 		var b strings.Builder
 		n := 0

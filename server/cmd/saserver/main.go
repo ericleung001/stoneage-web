@@ -121,6 +121,10 @@ func main() {
 	// 預設用 rules.walkSpeed / battleSpeed（預設 1.5）
 	speeds := world.NewSpeedManager(db, log, rules.WalkSpeed, rules.BattleSpeed)
 
+	// 線路開關：全部線共用管理器，GM /line 逐線開關，存 kv 跨重啟；
+	// config enabledLines 只係初始狀態（唔寫 = 全部開啟）
+	lineMgr := world.NewLineManager(db, log, cfg.EnabledLines)
+
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
 	var lines []*server.Line
 	var wg sync.WaitGroup
@@ -151,12 +155,14 @@ func main() {
 			}
 			w.ShareWorldBoss(boss)
 			speeds.Register(id, gname+n, w)
+			lineMgr.Register(id, gname+n, w)
 			lines = append(lines, &server.Line{ID: id, Group: gname, Name: n, World: w})
 			wg.Add(1)
 			go func() { w.Run(ctx); wg.Done() }()
 		}
 	}
-	log.Info("线路已启动", "count", len(lines))
+	lineMgr.Finalize()
+	log.Info("线路已启动", "count", len(lines), "lines", lineMgr.StatusText())
 	worldDone := make(chan struct{})
 	go func() { wg.Wait(); close(worldDone) }()
 
