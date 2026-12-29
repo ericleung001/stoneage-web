@@ -8,7 +8,9 @@
 
 import type { PartyMember, S2CAccountInfo, S2CArenaState, S2CNpcWindow, S2CPets, S2CStatus, S2CVendorList, VendorEntry } from "./proto.gen.ts";
 import { FONT, SYS, measure, type Ui, InputBox } from "./ui.ts";
-import { viewOx } from "./viewport.ts";
+import { VIEW_W, viewOx } from "./viewport.ts";
+import { getLang } from "./i18n.ts";
+import { TASKBAR_BUTTONS, taskBarHint, taskBarLabel, taskBarLayout } from "./taskbar.ts";
 import { ItemWindow } from "./items.ts";
 import { TradeWindow } from "./trade.ts";
 import { ActionWindow } from "./actions.ts";
@@ -364,23 +366,48 @@ export class Menus {
   }
 
   // ---------------- 任务栏 ----------------
-  // 原版：底图 CG_TASK_BAR_BACK 常驻 (TASK_BAR_X, TASK_BAR_Y) = (320, 468 + 120)，鼠标进到 y ≥ 576 时按钮才升起。
-  // 这里按需求改为按钮常驻显示（不再藏在画面下方）。按钮图的锚点偏移本身就按 800 宽排好了，底图却只有 640 宽
-  // （原版 800 模式下贴在左边，右侧露空），这里再补画一次铺满 800。
+  // 高清版（Leung 要求）：唔再用原版燒入圖片嘅細字按鈕圖（闊螢幕拉伸又糊、繁簡改唔到），
+  // 改向量木紋底欄 + 大按鈕，文字喺 2D overlay 按實際像素畫，標籤跟語言即時切換繁/簡。
+  // 底欄全闊貼底（safe-area 由舞台定位處理，見 viewport/index.html），按鈕組置中唔拉伸；
+  // 點擊 id 同以前一樣（tb-*），快捷鍵喺 main.ts 冇變。郵件有未讀時按鈕右上角紅點。
   private taskBar() {
-    const ui = this.ui, TASK_BAR_X = 320, TASK_BAR_Y = 588;
-    // 闊螢幕：底圖每 160 像素平鋪成個視口闊（800 座標 -ox..800+ox），按鈕保持置中
-    for (let bx = TASK_BAR_X - 480; bx < 800 + viewOx(); bx += 160) ui.image(CG.TASK_BAR_BACK, bx, TASK_BAR_Y);
-    const x = TASK_BAR_X, y = TASK_BAR_Y;
-    const btn = (num: number, dx: number, on: boolean, id: string) => ui.image(num + (on ? 1 : 0), x + dx, y, id) && ui.clicked(id);
-    const todo = (name: string) => this.host.chat(`${name}功能尚未开放。`, FONT.RED);
-    if (btn(CG.TASK_BAR_MAP, 0, this.mapOpen, "tb-map")) this.toggleMap();
-    if (btn(CG.TASK_BAR_STATUS, 24, this.statusOpen, "tb-status")) this.toggleStatus();
-    if (btn(CG.TASK_BAR_PET, 48, this.petWnd.open, "tb-pet")) this.togglePets();
-    if (btn(CG.TASK_BAR_ITEM, 72, this.items.open, "tb-item")) this.toggleItems();
-    if (btn(CG.TASK_BAR_MAIL, 95, this.mail.open, "tb-mail")) this.toggleMail();
-    if (btn(CG.TASK_BAR_ALBUM, 118, album.open, "tb-album")) this.toggleAlbum();
-    if (btn(CG.TASK_BAR_SYSTEM, 140, this.systemOpen, "tb-system")) this.toggleSystem();
+    const ui = this.ui;
+    const lang = getLang();
+    const { bar, buttons } = taskBarLayout(VIEW_W);
+    const open: Record<string, boolean> = {
+      "tb-map": this.mapOpen, "tb-status": this.statusOpen, "tb-pet": this.petWnd.open,
+      "tb-item": this.items.open, "tb-mail": this.mail.open, "tb-album": album.open,
+      "tb-system": this.systemOpen,
+    };
+    const act: Record<string, () => void> = {
+      "tb-map": () => this.toggleMap(), "tb-status": () => this.toggleStatus(),
+      "tb-pet": () => this.togglePets(), "tb-item": () => this.toggleItems(),
+      "tb-mail": () => this.toggleMail(), "tb-album": () => this.toggleAlbum(),
+      "tb-system": () => this.toggleSystem(),
+    };
+    ui.withOrigin(0, () => {
+      // 木紋底欄：深木漸變 + 頂邊高光線，同原版木色主題一致但乾淨
+      ui.shape({ ...bar, r: 0, fill: ["#8a5a2b", "#5d3a17"], grain: true });
+      ui.shape({ x: bar.x, y: bar.y, w: bar.w, h: 2, r: 0, fill: "rgba(255,220,160,0.55)" });
+      TASKBAR_BUTTONS.forEach((b, i) => {
+        const r = buttons[i];
+        const on = open[b.id];
+        const hover = ui.hovered(b.id);
+        const pressed = hover && ui.mouse.down;
+        ui.shape({
+          ...r, y: r.y + (pressed ? 1 : 0), r: 8, grain: true,
+          fill: on ? ["#c98d45", "#9a6527"] : hover ? ["#b57e3a", "#7d521f"] : ["#a06a30", "#6e471b"],
+          stroke: on ? "#ffd98a" : "rgba(40,22,6,0.85)", lineWidth: on ? 2 : 1.5,
+        });
+        ui.textCenterRaw(r.x + r.w / 2, r.y + r.h / 2 - 8 + (pressed ? 1 : 0),
+          taskBarLabel(b, lang), on ? "#fff3d6" : "#ffe9c4", 17);
+        if (b.id === "tb-mail" && this.mail.hasUnread())
+          ui.shape({ x: r.x + r.w - 11, y: r.y + 3, w: 8, h: 8, r: 4, fill: "#e33", stroke: "#fff", lineWidth: 1 });
+        ui.hitBox(r.x, r.y, r.x + r.w, r.y + r.h, b.id, false);
+        if (hover) ui.bottomLine = taskBarHint(b, lang);
+        if (ui.clicked(b.id)) act[b.id]();
+      });
+    });
   }
 
   // ---------------- 地图窗口 ----------------

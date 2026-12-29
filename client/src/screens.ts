@@ -15,6 +15,7 @@ import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 import { lineAvailable } from "./lines.ts";
+import { charLabel } from "./taskbar.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -538,6 +539,21 @@ function num(ui: Ui, x: number, y: number, v: number, width: number) {
 // 一页两个角色位（原版的画面）；服务端的 maxChars 超过 2 时可以翻页（额外新功能，原版固定 2 个），翻到哪一页记着，建完角色回来还在那页。
 let charPage = 0;
 
+/** 高清石牌標籤：覆蓋背景燒入嘅模糊簡體字，文字按實際像素畫、跟語言繁/簡 */
+function hdPlaque(ui: Ui, cx: number, cy: number, w: number, label: string) {
+  ui.shape({ x: cx - w / 2, y: cy - 10, w, h: 20, r: 5, fill: ["#d7dcd6", "#9aa39b"], stroke: "rgba(30,34,30,0.8)", lineWidth: 1.5 });
+  ui.textCenterRaw(cx, cy - 8, label, "#1440c8", 14);
+}
+/** 高清按鈕：原圖保留做熱區/底，上面覆蓋石牌形狀 + 高清繁/簡文字 */
+function hdButton(ui: Ui, num: number, x: number, y: number, id: string, label: string, color = "#0a7ea8", w = 104): boolean {
+  const clicked = ui.button(num, x, y, id);
+  const hover = ui.hovered(id), pressed = hover && ui.mouse.down;
+  ui.shape({ x: x - w / 2, y: y - 15 + (pressed ? 1 : 0), w, h: 30, r: 8,
+    fill: hover ? ["#e2e7e0", "#aab3aa"] : ["#cfd6cf", "#939d94"], stroke: "rgba(25,28,25,0.9)", lineWidth: 2 });
+  ui.textCenterRaw(x, y - 9 + (pressed ? 1 : 0), label, color, 16);
+  return clicked;
+}
+
 export class CharSelectScreen implements Screen {
   readonly viewportMode = "4:3" as const; // 選角/創角唔改，用返 4:3
   private app: App;
@@ -560,6 +576,14 @@ export class CharSelectScreen implements Screen {
     for (let i = 0; i < 2; i++) {
       const k = charPage * 2 + i;
       const c = this.app.chars[k], px = i * 304 + ix;
+      // 高清標籤覆蓋燒入石牌（空位都畫，背景本身有字）；座標跟數值行對齊，4:3 佈局不變
+      const lang = getLang();
+      ["level", "hp", "atk", "def", "agi", "charm"].forEach((key, j) =>
+        hdPlaque(ui, 60 + px, 160 + j * 22 + iy, 76, charLabel(key, lang)));
+      ["earth", "water", "fire", "wind"].forEach((key, j) =>
+        hdPlaque(ui, 164 + px, 181 + j * 22 + iy, 72, charLabel(key, lang)));
+      hdPlaque(ui, 144 + px, 270 + iy, 34, charLabel("dp", lang));
+      hdPlaque(ui, 84 + px, 292 + iy, 118, charLabel("logins", lang));
       if (c) {
         ui.image(c.face, 169 + px, 84 + iy);
         const w = measure(c.name);
@@ -573,18 +597,18 @@ export class CharSelectScreen implements Screen {
         num(ui, 188 + px, 262 + iy, c.dp, 8);
         c.attrs.forEach((a, j) => attrBar(ui, 208 + px, 177 + j * 22 + iy, a, ATTR_COLORS[j]));
         num(ui, 156 + px, 284 + iy, Math.min(c.logins, 9999), 4);
-        if (ui.button(CG.CHR_SEL_LOGIN_BTN, 100 + px, 342 + iy, `login${i}`)) this.app.enterGame(c.id);
-        if (ui.button(CG.CHR_SEL_DEL_BTN, 230 + px, 342 + iy, `del${i}`))
+        if (hdButton(ui, CG.CHR_SEL_LOGIN_BTN, 100 + px, 342 + iy, `login${i}`, charLabel("login", getLang()))) this.app.enterGame(c.id);
+        if (hdButton(ui, CG.CHR_SEL_DEL_BTN, 230 + px, 342 + iy, `del${i}`, charLabel("del", getLang()), "#c81e1e"))
           this.app.confirm(`确定要删除「${c.name}」吗？`, (yes) => { if (yes) this.app.net?.send({ t: "CharDelete", id: c.id }); });
         if (ui.hovered(`login${i}`)) ui.bottomLine = "用这个人物进行游戏。";
         if (ui.hovered(`del${i}`)) ui.bottomLine = "删除这个人物。";
       } else if (k < this.app.maxChars) {
 
-        if (ui.button(CG.CHR_SEL_NEW_BTN, 160 + px, 342 + iy, `new${i}`)) this.app.go(new MakeSelectScreen(this.app));
+        if (hdButton(ui, CG.CHR_SEL_NEW_BTN, 160 + px, 342 + iy, `new${i}`, charLabel("newChar", getLang()))) this.app.go(new MakeSelectScreen(this.app));
         if (ui.hovered(`new${i}`)) ui.bottomLine = "制作新的人物。";
       }
     }
-    if (ui.button(CG.CHR_SEL_BACK_BTN, 320 + ix, 432 + iy, "back")) this.app.go(new LineScreen(this.app));
+    if (hdButton(ui, CG.CHR_SEL_BACK_BTN, 320 + ix, 432 + iy, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new LineScreen(this.app));
     if (ui.hovered("back")) ui.bottomLine = "回到线路选择。";
     ui.text(8, 8, this.app.lineName, FONT.YELLOW);
   }
@@ -627,7 +651,7 @@ export class MakeSelectScreen implements Screen {
     }
     if (this.selected < 0) {
       ui.bottomLine = "请选择一个人物。";
-      if (ui.button(CG.CHR_MAKE_BACK_BTN, 64, 520, "back")) this.app.go(new CharSelectScreen(this.app));
+      if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 64, 520, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new CharSelectScreen(this.app));
       if (ui.hovered("back")) ui.bottomLine = "回到前一个画面。";
       return;
     }
@@ -728,8 +752,8 @@ export class MakeEditScreen implements Screen {
       }
       if (ui.hovered(`a${i}-`) || ui.hovered(`a${i}+`)) ui.bottomLine = ATTR_HINTS[i];
     });
-    if (ui.button(CG.CHR_MAKE_OK_BTN, ...P(320, 410), "ok")) this.ok();
-    if (ui.button(CG.CHR_MAKE_BACK_BTN, ...P(420, 410), "back")) this.app.go(new MakeSelectScreen(this.app, this.make));
+    if (hdButton(ui, CG.CHR_MAKE_OK_BTN, 320 + OX, 410 + OY, "ok", charLabel("ok", getLang()))) this.ok();
+    if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 420 + OX, 410 + OY, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new MakeSelectScreen(this.app, this.make));
     if (ui.hovered("ok")) ui.bottomLine = "决定人物的设定。";
     if (ui.hovered("back")) ui.bottomLine = "回到前一个画面。";
     if (!ui.bottomLine) ui.bottomLine = "设定姓名、长相、基本状态与属性。";
@@ -779,7 +803,7 @@ export class HomeTownScreen implements Screen {
       if (ui.image(CG.CHR_MAKE_HOME_NAME0 + i, 400, 300, `town${i}`)) hot = i;
       if (ui.clicked(`town${i}`)) this.create(i);
     }
-    const back = ui.button(CG.CHR_MAKE_BACK_BTN, 675, 450, "back");
+    const back = hdButton(ui, CG.CHR_MAKE_BACK_BTN, 675, 450, "back", charLabel("back", getLang()), "#c81e1e", 118);
     if (back) this.app.go(new MakeEditScreen(this.app, this.make, this.st));
     const tx = 390 + OX, ty = OY;
     if (hot >= 0) {

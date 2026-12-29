@@ -30,7 +30,10 @@ export function boxColor(now = performance.now()): string {
   return BOX_COLOR_TBL[0][0];
 }
 
-export interface Text { x: number; y: number; text: string; color: string; size?: number; align?: CanvasTextAlign; }
+export interface Text { x: number; y: number; text: string; color: string; size?: number; align?: CanvasTextAlign; bold?: boolean; }
+/** 向量圓角矩形（高清按鈕/底欄用）：喺 2D overlay 按實際像素畫，唔係貼圖放大，放大唔糊。
+ *  fill 可以係單色或 [上,下] 垂直漸變；grain=true 加木紋橫線。座標同 box 一樣經 originX。 */
+export interface Shape { x: number; y: number; w: number; h: number; r: number; fill?: string | [string, string]; stroke?: string; lineWidth?: number; grain?: boolean; }
 interface Hit { id: string; x1: number; y1: number; x2: number; y2: number; }
 export interface Box { x1: number; y1: number; x2: number; y2: number; color: string; fill: boolean; }
 /** 直接画在 2D 覆盖层上的小画布（自动地图这种逐像素画的东西），在方框与文字之前 */
@@ -75,6 +78,7 @@ export class Ui {
   quads: Quad[] = [];
   texts: Text[] = [];
   boxes: Box[] = [];
+  shapes: Shape[] = [];
   pics: Pic[] = [];
   private hits: Hit[] = [];
   private hot = "";     // 上一帧鼠标下最上层的元素
@@ -100,7 +104,7 @@ export class Ui {
     // 点击按按下那一刻的鼠标位置、对照上一帧的热区判定（鼠标移过去立刻按下，也不能漏掉）
     if (this.mouse.clicked) this.hot = this.hitAt(this.mouse.x, this.mouse.y);
     this.clickHot = this.mouse.clicked ? this.hot : "";
-    this.quads = []; this.texts = []; this.boxes = []; this.hits = []; this.pics = [];
+    this.quads = []; this.texts = []; this.boxes = []; this.shapes = []; this.hits = []; this.pics = [];
     this.bottomLine = "";
     this.originX = viewOx();
     this.clickSound = false;
@@ -250,6 +254,14 @@ export class Ui {
     this.boxes.push({ x1: x1 + this.originX, y1, x2: x2 + this.originX, y2, color, fill });
   }
 
+  /** 向量圓角矩形（見 Shape）；畫喺方框同文字之前 */
+  shape(sh: Shape) { this.shapes.push({ ...sh, x: sh.x + this.originX }); }
+
+  /** 置中粗體文字（高清按鈕標籤用，原文唔轉換，呼叫方按語言俾字） */
+  textCenterRaw(x: number, y: number, text: string, color: string, size = FONT_SIZE) {
+    this.texts.push({ x: x + this.originX, y, text, color, size, align: "center", bold: true });
+  }
+
   /** MakeWindowDisp：原版九宫格窗口（CG_WND_G_0 = 26001 起 9 张 64×48），sizeX × sizeY 格 */
   window(x: number, y: number, sizeX: number, sizeY: number, id?: string) {
     const base = 26001;
@@ -317,6 +329,27 @@ export function fitOverlay(canvas: HTMLCanvasElement, ctx: CanvasRenderingContex
 export function drawOverlay(ctx: CanvasRenderingContext2D, ui: Ui) {
   ctx.imageSmoothingEnabled = false;
   for (const p of ui.pics) ctx.drawImage(p.canvas, p.x, p.y);
+  for (const sh of ui.shapes) {
+    ctx.beginPath();
+    ctx.roundRect(sh.x, sh.y, sh.w, sh.h, sh.r);
+    if (sh.fill) {
+      if (Array.isArray(sh.fill)) {
+        const g = ctx.createLinearGradient(0, sh.y, 0, sh.y + sh.h);
+        g.addColorStop(0, sh.fill[0]); g.addColorStop(1, sh.fill[1]);
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = sh.fill;
+      ctx.fill();
+    }
+    if (sh.grain) { // 木紋：幾條半透明橫線，裁喺形狀入面
+      ctx.save(); ctx.clip();
+      ctx.strokeStyle = "rgba(60,32,10,0.18)"; ctx.lineWidth = 1;
+      for (let gy = sh.y + 5; gy < sh.y + sh.h; gy += 7) {
+        ctx.beginPath(); ctx.moveTo(sh.x, gy + Math.sin(gy * 1.7) * 1.2); ctx.lineTo(sh.x + sh.w, gy + Math.cos(gy * 1.3) * 1.2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (sh.stroke) { ctx.strokeStyle = sh.stroke; ctx.lineWidth = sh.lineWidth ?? 1; ctx.stroke(); }
+  }
   for (const b of ui.boxes) {
     if (b.fill) { ctx.fillStyle = b.color; ctx.fillRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1); }
     else { ctx.strokeStyle = b.color; ctx.lineWidth = 1; ctx.strokeRect(b.x1 + 0.5, b.y1 + 0.5, b.x2 - b.x1 - 1, b.y2 - b.y1 - 1); }
@@ -327,7 +360,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, ui: Ui) {
   ctx.textBaseline = "middle";
   for (const t of ui.texts) {
     const size = t.size ?? FONT_SIZE;
-    ctx.font = `${size}px ${FONT_FAMILY}`;
+    ctx.font = `${t.bold ? "bold " : ""}${size}px ${FONT_FAMILY}`;
     let x = t.x, text = t.text, align = t.align ?? "left";
     if (align === "left" && (text.startsWith(" ") || text.endsWith(" "))) {
       const lead = text.length - text.trimStart().length;
