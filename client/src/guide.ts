@@ -4,7 +4,9 @@
 // 事实来源：docs/手册.md（练级/捕捉/骑乘/组队/转生章节）；限时活动只写「以公告为准」，
 // 不预设任何活动倍率或时段（活动框架与排程由服务端 config 决定）。
 
-import { FONT, type Ui } from "./ui.ts";
+import { FONT, measure, type Ui } from "./ui.ts";
+import { display } from "./i18n.ts";
+import { shortcutLayout, type ShortcutRect } from "./shortcuts.ts";
 import { VIEW_W, viewOx } from "./viewport.ts";
 import { TELEPORT_PAGE, clampDestPage, destPages, destRecommended, filterDests } from "./teleport.ts";
 
@@ -181,17 +183,22 @@ export class GuideWindow {
 
   /** 左上常驻入口钮 + 第一次的提示横额（真坐标、origin 0 区段内调用；不挡其他操作） */
   frameEntry(ui: Ui) {
-    const bx = 16, by = 62, bw = 104, bh = 26;
-    const hover = ui.hovered("guide-open");
-    ui.box(bx, by, bx + bw, by + bh, hover ? "rgba(138,90,43,0.92)" : "rgba(74,48,24,0.88)", true);
-    ui.box(bx, by, bx + bw, by + bh, "#e6c078", false);
-    if (ui.text(bx + 14, by + 6, "新手指南", FONT.YELLOW, "guide-open")) this.toggle();
-    if (hover) ui.bottomLine = "练级路线、宠物捕捉与交换、骑乘、组队、转生与活动的说明。";
-    const ty2 = by + bh + 6, thover = ui.hovered("guide-teleport-open");
-    ui.box(bx, ty2, bx + bw, ty2 + bh, thover ? "rgba(43,90,138,0.92)" : "rgba(24,48,74,0.88)", true);
-    ui.box(bx, ty2, bx + bw, ty2 + bh, "#78c0e6", false);
-    if (ui.text(bx + 14, ty2 + 6, "传送列表", FONT.YELLOW, "guide-teleport-open")) this.openTeleport();
-    if (thover) ui.bottomLine = "一按传送去各大城镇与洞穴入口（洞穴只到最上层）。";
+    // 左上三掣直排共用 shortcuts.ts 版面：指南／傳送／組隊招募（fieldpanel）互不重疊
+    const layout = shortcutLayout(VIEW_W);
+    const entry = (r: ShortcutRect, id: string, label: string, fill: string, hoverFill: string, border: string, tip: string, act: () => void) => {
+      const hover = ui.hovered(id);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h, hover ? hoverFill : fill, true);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h, border, false);
+      ui.hitBox(r.x, r.y, r.x + r.w, r.y + r.h, id, false); // 成個掣都撳得到（觸控）
+      const tx = r.x + Math.max(6, (r.w - measure(display(label))) / 2); // 文字置中，唔貼邊唔切字
+      ui.text(tx, r.y + 7, label, FONT.YELLOW);
+      if (hover) ui.bottomLine = tip;
+      if (ui.clicked(id)) act();
+    };
+    entry(layout.guide, "guide-open", "新手指南", "rgba(74,48,24,0.92)", "rgba(138,90,43,0.95)", "#e6c078",
+      "练级路线、宠物捕捉与交换、骑乘、组队、转生与活动的说明。", () => this.toggle());
+    entry(layout.teleport, "guide-teleport-open", "传送列表", "rgba(24,48,74,0.92)", "rgba(43,90,138,0.95)", "#78c0e6",
+      "一按传送去各大城镇与洞穴入口（洞穴只到最上层）。", () => this.openTeleport());
     if (this.seen || this.open) return;
     // 提示横额：置中一条，只占自己的热区，点「知道了」或打开指南就不再出现
     const hw = Math.min(560, VIEW_W - 32), hx = (VIEW_W - hw) / 2, hy = 100;
