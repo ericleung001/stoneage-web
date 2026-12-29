@@ -581,7 +581,8 @@ func (w *World) afterMemberTurn(e *entity, ev []battle.Event) {
 		w.sendPets(e)
 	}
 	// 道具在实际用出去时才消耗（行动前倒下就没用掉；没有效果的道具大多也照样用掉，见 battle/item.go）
-	if ft.cmd != nil && ft.cmd.Kind == battle.UseItem {
+	// ItemSlot < 0 係合成道具（陪練治療，starter.go）：冇背包格、唔扣道具，唔可以拎 inv[-1]。
+	if ft.cmd != nil && ft.cmd.Kind == battle.UseItem && ft.cmd.ItemSlot >= 0 && ft.cmd.ItemSlot < len(e.inv) {
 		for _, x := range ev {
 			if x.Actor == ft.slot && x.Consume {
 				if it := e.inv[ft.cmd.ItemSlot]; it != nil {

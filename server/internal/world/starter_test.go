@@ -341,3 +341,64 @@ func TestLevelSpotTeleport(t *testing.T) {
 		}
 	})
 }
+
+// 回歸：陪練治療係合成 UseItem（ItemSlot=-1，冇背包格），回合結算扣道具唔可以拎 inv[-1] panic。
+// 生產 log：fight.go afterMemberTurn index out of range [-1]（主人殘血、陪練治療嗰回合）。
+func TestCompanionHealTurnNoPanic(t *testing.T) {
+	w, db, _ := setup(t)
+	w.Rules.Starter.Enabled = true
+	h := data.Hometowns[0]
+	c := newChar(t, db, "healpanic", h.Floor, h.X, h.Y)
+	cl := &fakeClient{}
+	w.Enter(c, cl)
+	panics0 := w.Panics()
+	w.Do(func() {
+		e := w.players[int(c.ID)]
+		e.char.Level = 20
+		w.useDoll(e)
+		comp := w.companionsOf(e)[0]
+		b := battle.New(w.rnd)
+		room := &battleRoom{b: b, members: []*entity{e, comp}}
+		e.fight = &fight{room: room, b: b, slot: 0, pet: -1}
+		comp.fight = &fight{room: room, b: b, slot: 1, pet: -1}
+		b.Add(&battle.Fighter{Slot: 0, Name: e.name, Level: 20, HP: 40, MaxHP: 200, Player: true})
+		b.Add(&battle.Fighter{Slot: 1, Name: comp.name, Level: 20, HP: 200, MaxHP: 200, MP: 100, Player: true})
+		b.Add(&battle.Fighter{Slot: 10, Name: "敵", Level: 10, HP: 80, MaxHP: 80})
+		cmd := w.companionCommand(comp)
+		if cmd.Kind != battle.UseItem || cmd.ItemSlot != -1 {
+			t.Fatalf("主人殘血陪練應合成治療：%+v", cmd)
+		}
+		comp.fight.cmd = &cmd
+		// 模擬 battle 結算事件：治療用掉（Consume），世界層唔應扣任何背包格、唔應 panic
+		ev := []battle.Event{{Actor: 1, Kind: battle.UseItem, Target: 0, Consume: true}}
+		w.afterMemberTurn(comp, ev)
+		if comp.fight.cmd != nil {
+			t.Error("結算後指令應清走")
+		}
+		// 真人用真道具仍然照扣一格（唔好修到唔扣）
+		slot := -1
+		for i, it := range e.inv {
+			if it != nil && i >= data.EquipSlots {
+				slot = i
+				break
+			}
+		}
+		if slot < 0 {
+			t.Fatal("主人背包應有道具")
+		}
+		before := e.inv[slot].count()
+		uc := battle.Command{Kind: battle.UseItem, Target: 0, ItemSlot: slot}
+		e.fight.cmd = &uc
+		w.afterMemberTurn(e, []battle.Event{{Actor: 0, Kind: battle.UseItem, Target: 0, Consume: true}})
+		if before > 1 && (e.inv[slot] == nil || e.inv[slot].count() != before-1) {
+			t.Errorf("真道具應扣一個：before=%d after=%v", before, e.inv[slot])
+		}
+		if before == 1 && e.inv[slot] != nil {
+			t.Error("真道具用完應清空格")
+		}
+		e.fight, comp.fight = nil, nil
+	})
+	if w.Panics() != panics0 {
+		t.Errorf("陪練治療結算唔應 panic：panics %d -> %d", panics0, w.Panics())
+	}
+}
