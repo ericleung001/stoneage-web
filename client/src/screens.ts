@@ -11,7 +11,7 @@ import type { Connection } from "./net.ts";
 import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
-import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
+import { DISCORD_INVITE_URL, VIEW_W, loginLayout, loginTopBarRect, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 import { lineAvailable } from "./lines.ts";
@@ -179,14 +179,24 @@ export class LoginScreen implements Screen {
     if (!this.remember) this.app.revokeTokens(forgetToken());
   }
 
-  /** 語言選擇器（右上角）：繁體中文 / 简体中文，即按即換、存 localStorage。標籤用原文唔轉換。 */
+  /** 右上角工具列：Discord 社群按鈕（新分頁）+ 語言選擇器（繁體中文 / 简体中文，即按即換、存 localStorage） */
   private langSelector() {
     const ui = this.app.ui;
     const labels = LANGS.map((l) => l.label);
     const w = labels.reduce((a, t) => a + measure(t), 0) + 34;
-    const x = VIEW_W - w - 18, y = 12;
-    ui.box(x - 10, y - 5, VIEW_W - 8, y + 21, "rgba(20,14,8,0.72)", true);
-    ui.box(x - 10, y - 5, VIEW_W - 8, y + 21, "#c8a060", false);
+    const R = loginTopBarRect(VIEW_W, w);
+    const x = R.langX, y = R.langY;
+    ui.box(R.barX, R.barY, R.barX + R.barW, R.barY + R.barH, "rgba(20,14,8,0.72)", true);
+    ui.box(R.barX, R.barY, R.barX + R.barW, R.barY + R.barH, "#c8a060", false);
+    // Discord 按鈕：品牌紫底白字，撳開新分頁去社群邀請（noopener 防新頁操控原頁）
+    const dHover = ui.hovered("discord-link");
+    ui.box(R.discordX, R.discordY, R.discordX + R.discordW, R.discordY + R.discordH, dHover ? "#7289da" : "#5865f2", true);
+    ui.box(R.discordX, R.discordY, R.discordX + R.discordW, R.discordY + R.discordH, "#c8a060", false);
+    const dLabel = getLang() === "zh-Hant" ? "加入 Discord 社群" : "加入 Discord 社区";
+    ui.textRaw(R.discordX + (R.discordW - measure(dLabel)) / 2, R.discordY + 6, dLabel, FONT.WHITE);
+    ui.hitBox(R.discordX, R.discordY, R.discordX + R.discordW, R.discordY + R.discordH, "discord-link", false);
+    if (ui.clicked("discord-link")) window.open(DISCORD_INVITE_URL, "_blank", "noopener,noreferrer");
+    if (dHover) ui.bottomLine = getLang() === "zh-Hant" ? "加入 Discord 社群：公告、組隊招募、問題回報。" : "加入 Discord 社区：公告、组队招募、问题回报。";
     let cx = x;
     LANGS.forEach((l, i) => {
       const on = getLang() === l.id;
@@ -316,7 +326,7 @@ export class LoginScreen implements Screen {
       if (L.wide) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
       else if (this.panelOpen && !this.dialog && !this.status) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
     });
-    this.langSelector();
+    ui.withOrigin(0, () => this.langSelector()); // 貼右邊座標，唔經 800 置中偏移（闊屏先唔會推出界）
     if (this.dialog) this.dialogFrame();
   }
 

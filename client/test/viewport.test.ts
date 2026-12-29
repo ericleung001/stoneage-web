@@ -132,3 +132,16 @@ test("手機比例：登入兩欄/單欄唔出界、選角 4:3 舞台置中", ()
   assert.equal(P.wide, false);
   assert.ok(P.leftX >= 0 && P.leftX + P.leftW <= portrait.logicalW, "直屏單欄唔出界");
 });
+
+import { DISCORD_INVITE_URL, loginTopBarRect } from "../src/viewport.ts";
+test("登入頁 Discord 按鈕：右上角語言列左邊，800/1067/1280 唔出界唔重疊", () => {
+  assert.equal(DISCORD_INVITE_URL, "https://discord.gg/qdXbbfzu9D");
+  for (const viewW of [800, 1067, 1280]) {
+    const langW = 190; // 繁體中文 | 简体中文 約闊
+    const R = loginTopBarRect(viewW, langW);
+    assert.ok(R.barX >= 320, "唔疊左上標題");
+    assert.ok(R.discordX + R.discordW < R.langX, "Discord 同語言列唔重疊");
+    assert.ok(R.langX + langW <= viewW - 8, "語言列唔出右界");
+    assert.ok(R.discordH >= 26 && R.discordW >= 140, "手機㩒得到");
+  }
+});
