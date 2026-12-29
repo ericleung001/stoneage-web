@@ -15,7 +15,7 @@ import { VIEW_W, loginLayout, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 import { lineAvailable } from "./lines.ts";
-import { charLabel } from "./taskbar.ts";
+import { CHAR_BACK_W, CHAR_BUTTON_W, CHAR_PLATES, charLabel } from "./taskbar.ts";
 
 const [OX, OY] = OFFSET_640;
 
@@ -545,7 +545,7 @@ function hdPlaque(ui: Ui, cx: number, cy: number, w: number, label: string) {
   ui.textCenterRaw(cx, cy - 8, label, "#1440c8", 14);
 }
 /** 高清按鈕：原圖保留做熱區/底，上面覆蓋石牌形狀 + 高清繁/簡文字 */
-function hdButton(ui: Ui, num: number, x: number, y: number, id: string, label: string, color = "#0a7ea8", w = 104): boolean {
+function hdButton(ui: Ui, num: number, x: number, y: number, id: string, label: string, color = "#0a7ea8", w = CHAR_BUTTON_W): boolean {
   const clicked = ui.button(num, x, y, id);
   const hover = ui.hovered(id), pressed = hover && ui.mouse.down;
   ui.shape({ x: x - w / 2, y: y - 15 + (pressed ? 1 : 0), w, h: 30, r: 8,
@@ -579,11 +579,11 @@ export class CharSelectScreen implements Screen {
       // 高清標籤覆蓋燒入石牌（空位都畫，背景本身有字）；座標跟數值行對齊，4:3 佈局不變
       const lang = getLang();
       ["level", "hp", "atk", "def", "agi", "charm"].forEach((key, j) =>
-        hdPlaque(ui, 60 + px, 160 + j * 22 + iy, 76, charLabel(key, lang)));
+        hdPlaque(ui, CHAR_PLATES.left.cx + px, 160 + j * 22 + iy, CHAR_PLATES.left.w, charLabel(key, lang)));
       ["earth", "water", "fire", "wind"].forEach((key, j) =>
-        hdPlaque(ui, 164 + px, 181 + j * 22 + iy, 72, charLabel(key, lang)));
-      hdPlaque(ui, 144 + px, 270 + iy, 34, charLabel("dp", lang));
-      hdPlaque(ui, 84 + px, 292 + iy, 118, charLabel("logins", lang));
+        hdPlaque(ui, CHAR_PLATES.attr.cx + px, 181 + j * 22 + iy, CHAR_PLATES.attr.w, charLabel(key, lang)));
+      hdPlaque(ui, CHAR_PLATES.dp.cx + px, 270 + iy, CHAR_PLATES.dp.w, charLabel("dp", lang));
+      hdPlaque(ui, CHAR_PLATES.logins.cx + px, 292 + iy, CHAR_PLATES.logins.w, charLabel("logins", lang));
       if (c) {
         ui.image(c.face, 169 + px, 84 + iy);
         const w = measure(c.name);
@@ -608,7 +608,7 @@ export class CharSelectScreen implements Screen {
         if (ui.hovered(`new${i}`)) ui.bottomLine = "制作新的人物。";
       }
     }
-    if (hdButton(ui, CG.CHR_SEL_BACK_BTN, 320 + ix, 432 + iy, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new LineScreen(this.app));
+    if (hdButton(ui, CG.CHR_SEL_BACK_BTN, 320 + ix, 432 + iy, "back", charLabel("back", getLang()), "#c81e1e", CHAR_BACK_W)) this.app.go(new LineScreen(this.app));
     if (ui.hovered("back")) ui.bottomLine = "回到线路选择。";
     ui.text(8, 8, this.app.lineName, FONT.YELLOW);
   }
@@ -651,7 +651,7 @@ export class MakeSelectScreen implements Screen {
     }
     if (this.selected < 0) {
       ui.bottomLine = "请选择一个人物。";
-      if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 64, 520, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new CharSelectScreen(this.app));
+      if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 64, 520, "back", charLabel("back", getLang()), "#c81e1e", CHAR_BACK_W)) this.app.go(new CharSelectScreen(this.app));
       if (ui.hovered("back")) ui.bottomLine = "回到前一个画面。";
       return;
     }
@@ -753,7 +753,7 @@ export class MakeEditScreen implements Screen {
       if (ui.hovered(`a${i}-`) || ui.hovered(`a${i}+`)) ui.bottomLine = ATTR_HINTS[i];
     });
     if (hdButton(ui, CG.CHR_MAKE_OK_BTN, 320 + OX, 410 + OY, "ok", charLabel("ok", getLang()))) this.ok();
-    if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 420 + OX, 410 + OY, "back", charLabel("back", getLang()), "#c81e1e", 118)) this.app.go(new MakeSelectScreen(this.app, this.make));
+    if (hdButton(ui, CG.CHR_MAKE_BACK_BTN, 420 + OX, 410 + OY, "back", charLabel("back", getLang()), "#c81e1e", CHAR_BACK_W)) this.app.go(new MakeSelectScreen(this.app, this.make));
     if (ui.hovered("ok")) ui.bottomLine = "决定人物的设定。";
     if (ui.hovered("back")) ui.bottomLine = "回到前一个画面。";
     if (!ui.bottomLine) ui.bottomLine = "设定姓名、长相、基本状态与属性。";
@@ -803,7 +803,7 @@ export class HomeTownScreen implements Screen {
       if (ui.image(CG.CHR_MAKE_HOME_NAME0 + i, 400, 300, `town${i}`)) hot = i;
       if (ui.clicked(`town${i}`)) this.create(i);
     }
-    const back = hdButton(ui, CG.CHR_MAKE_BACK_BTN, 675, 450, "back", charLabel("back", getLang()), "#c81e1e", 118);
+    const back = hdButton(ui, CG.CHR_MAKE_BACK_BTN, 675, 450, "back", charLabel("back", getLang()), "#c81e1e", CHAR_BACK_W);
     if (back) this.app.go(new MakeEditScreen(this.app, this.make, this.st));
     const tx = 390 + OX, ty = OY;
     if (hot >= 0) {

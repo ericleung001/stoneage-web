@@ -64,3 +64,21 @@ export function charLabel(key: string, lang: Lang): string {
   const p = CHAR_LABELS[key];
   return p ? (lang === "zh-Hant" ? p[0] : p[1]) : key;
 }
+
+/**
+ * 選角高清石牌幾何（相對每個角色位 px/iy，640 座標 + OFFSET）。
+ * 2026-12-29 Leung 實機截圖校準：舊牌太窄/偏左，舊燒入字右邊露出
+ * （DP 舊字、登入次數舊邊、四屬性舊石邊）。新尺寸加闊並右移，
+ * 完全蓋住舊標籤，同時右邊唔掂數值欄/屬性條：
+ *  - 左欄數值 num x=104、屬性條 x=208、DP 數值 x=188、登入次數數值 x=156
+ * old = 截圖量度嘅舊燒入標籤範圍（相對 px），測試斷言新牌全覆蓋 + 邊距。
+ */
+export interface CharPlate { cx: number; w: number; old: [number, number]; limit: number; }
+export const CHAR_PLATES: Record<"left" | "attr" | "dp" | "logins", CharPlate> = {
+  left:   { cx: 60,  w: 84,  old: [24, 100],  limit: 104 },
+  attr:   { cx: 166, w: 82,  old: [128, 206], limit: 208 },
+  dp:     { cx: 156, w: 56,  old: [130, 183], limit: 188 },
+  logins: { cx: 88,  w: 132, old: [25, 152],  limit: 156 },
+};
+export const CHAR_BUTTON_W = 112; // 登入/消除/新人物/決定（舊 104，加邊距蓋舊按鈕圖）
+export const CHAR_BACK_W = 126;   // 回上一頁（舊 118）
