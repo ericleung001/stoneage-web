@@ -715,6 +715,8 @@ class FieldScreen implements Screen {
     fmReply: (win, button, data) => app.net?.send({ t: "NpcWindowReply", id: win.id, seq: win.seq, button, data }),
     walking: () => !!field?.self?.moving(performance.now()),
     esc: () => keyPressed.has("Escape"),
+    wheel: () => wheel,
+    key: (n) => keyPressed.has(n),
     currentBgm: () => audio.currentBgm,
     uiSe,
     autoEncount: () => this.enc !== null,
