@@ -119,6 +119,10 @@ func (w *World) dropItem(e *entity, slot int) {
 	if def == nil {
 		return
 	}
+	if it.ID == DollItemID { // 陪練公仔唔可以丟棄（starter.go）
+		w.sysMsg(e, "陪練公仔不能丟棄。", colorYellow)
+		return
+	}
 	take := func() *Item {
 		if it.count() > 1 {
 			it.Pile = it.count() - 1

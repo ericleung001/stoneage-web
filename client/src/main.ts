@@ -1108,6 +1108,9 @@ class FieldScreen implements Screen {
     partyFinder: () => this.menus.togglePartyFinder(),
     mailLamp: () => mailLamp,
     chat,
+    level: () => selfStatus?.level ?? 1,
+    trans: () => selfStatus?.trans ?? 0,
+    chatCommand: (text) => app.net?.send({ t: "Chat", channel: "near", text, color: settings.chatColor, area: settings.voice }),
   });
 
   private sendChat() {

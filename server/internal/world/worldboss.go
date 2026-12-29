@@ -416,7 +416,7 @@ func (w *World) bossBattle(p *entity) {
 		return
 	}
 	b := w.boss
-	members := w.battleMembers(p)
+	members := w.battleMembers(p, false) // 陪練唔打世界 Boss
 	b.mu.Lock()
 	ev := b.ev
 	switch {
@@ -443,7 +443,7 @@ func (w *World) bossBattle(p *entity) {
 	b.mu.Unlock()
 
 	fighter := w.bossFighter(ev.cfg, startHP, ev.maxHP)
-	room := w.startBattleWith(p, []*battle.Fighter{fighter}, w.bossEnt, func(string, []*entity) {}) // onEnd 非 nil：唔判定偷襲
+	room := w.startBattleWithCompanions(p, []*battle.Fighter{fighter}, w.bossEnt, func(string, []*entity) {}, false) // 陪練唔打世界 Boss // onEnd 非 nil：唔判定偷襲
 	if room == nil {
 		b.mu.Lock()
 		ev.busy = false

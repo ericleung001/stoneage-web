@@ -48,6 +48,35 @@ type Rules struct {
 	OfflineMaxItems   int
 	// Rewards 是每日登入獎勵設定（rewards.go）：開關、重置時區（預設香港）、獎勵表
 	Rewards RewardConfig
+	// Starter 是新手包 + 陪練公仔設定（starter.go）：開關、內容、陪練上限/等級上限/強度
+	Starter StarterConfig
+}
+
+// StarterConfig 是新手包與陪練公仔（starter.go，額外新功能）。
+// 每個角色一生領一次：新創角色首次上線派，已開角色補送同樣經台賬防重複。
+type StarterConfig struct {
+	Enabled    bool          // 關掉就不再派新手包（已領的不收回，公仔照樣可用）
+	Gold       int           // 新手包石幣
+	Items      []RewardItem  // 新手包道具（陪練公仔另外必派，不用寫在這裡）
+	DollMax    int           // 同時最多幾名陪練（1..2，預設 2）
+	DollLevelCap int         // 陪練等級上限（跟主人等級，預設 100；主人超過都停喺上限）
+	DollTransCap int         // 陪練轉生上限（跟主人轉生，預設 0；即最多 0轉100級）
+	DollScale  float64       // 陪練強度倍率（基本狀態點數倍率，預設 1）
+}
+
+// DefaultStarterConfig 是預設新手包：石幣 10000、小棍棒、粗雜的兜、粗雜的鎧、
+// 耐久力回復藥×10、氣力回復藥×5、帶骨的肉×10、記憶的羽毛×1，外加陪練公仔。
+func DefaultStarterConfig() StarterConfig {
+	return StarterConfig{Enabled: true, Gold: 10000, DollMax: 2, DollLevelCap: 100, DollTransCap: 0, DollScale: 1,
+		Items: []RewardItem{
+			{ID: 100, Count: 1},   // 小棍棒
+			{ID: 800, Count: 1},   // 粗雜的兜
+			{ID: 1000, Count: 1},  // 粗雜的鎧
+			{ID: 1501, Count: 10}, // 耐久力回復藥（體 200）
+			{ID: 1510, Count: 5},  // 氣力回復藥（氣 20）
+			{ID: 1236, Count: 10}, // 帶骨的肉（體 65）
+			{ID: 1345, Count: 1},  // 記憶的羽毛（傳送回薩姆吉爾村）
+		}}
 }
 
 // DefaultRules 是原版的规则，另外经验共享预设开着。
@@ -56,7 +85,7 @@ func DefaultRules() Rules {
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
 		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: DefaultSpeed, BattleSpeed: DefaultSpeed, EnemyGuardRate: 0.5,
-		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig()}
+		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig(), Starter: DefaultStarterConfig()}
 }
 
 // scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。战斗结算走 World.scaleExp（activity.go），

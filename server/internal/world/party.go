@@ -221,7 +221,9 @@ func (w *World) joinPartyMain(e, leader *entity) {
 		}
 	}
 	w.sysMsg(e, "加入团队！", colorYellow)
-	w.pfOnJoin(e) // 招募板收尾：取消他申请中的招募；变成队员时关闭自己挂着的招募
+	if e.companionOf == nil {
+		w.pfOnJoin(e) // 招募板收尾（陪練唔入招募板）
+	}
 }
 
 // partyMember 是 "N<k>" 字串。
@@ -233,6 +235,7 @@ func (w *World) partyMember(p *party, slot int) *proto.PartyMember {
 	if m.kind != "player" { // 巴士 / 飞机当队长（bus.go）
 		return &proto.PartyMember{Slot: slot, Used: true, ID: m.id, Level: 1, MaxHp: 1, HP: 1, Mp: 0, Name: m.name}
 	}
+	w.syncCompanion(m) // 陪練等級跟主人（starter.go；真人 no-op）
 	st := w.statusOf(m)
 	return &proto.PartyMember{Slot: slot, Used: true, ID: m.id, Level: st.Level, MaxHp: st.MaxHp, HP: st.HP, Mp: st.Mp, Name: m.name}
 }
@@ -268,6 +271,7 @@ func (w *World) leaveParty(e *entity, msg bool) {
 		return
 	}
 	if p.leader() == e {
+		w.despawnCompanionsOf(e) // 解散隊伍陪練消失（starter.go）
 		for i, m := range p.slots {
 			if m == nil {
 				continue
@@ -318,6 +322,11 @@ func (w *World) PartyKick(charID, slot int) {
 			return
 		}
 		m := e.party.slots[slot]
+		if m.companionOf != nil { // 踢走陪練：消失，可再點擊公仔召喚（starter.go）
+			w.despawnCompanion(m)
+			w.sysMsg(e, "金牌陪練已離隊，再點擊陪練公仔可重新召喚。", colorYellow)
+			return
+		}
 		w.leaveParty(m, true)
 		w.sysMsg(m, fmt.Sprintf("队长[%s]将你踢除！", e.name), colorYellow)
 		w.sysMsg(e, fmt.Sprintf("将[%s]踢除出团队！", m.name), colorYellow)
@@ -360,13 +369,17 @@ func moveDir(dx, dy int) int {
 }
 
 // battleMembers 是一起开打的玩家（BATTLE_PartyNewEntry）：队长与在同一楼层、没在战斗的队员，按位置排；没有组队时只有自己。
-func (w *World) battleMembers(e *entity) []*entity {
+// companions=false 時陪練唔入場（決鬥/亂鬥、觀戰、世界 Boss；starter.go）。
+func (w *World) battleMembers(e *entity, companions bool) []*entity {
 	if !e.isLeader() {
 		return []*entity{e}
 	}
 	var out []*entity
 	for _, m := range e.party.slots {
-		if m != nil && (m == e || m.fight == nil && m.floor == e.floor) {
+		if m == nil || !companions && m.companionOf != nil {
+			continue
+		}
+		if m == e || m.fight == nil && m.floor == e.floor {
 			out = append(out, m)
 		}
 	}

@@ -9,6 +9,23 @@ import { VIEW_W, viewOx } from "./viewport.ts";
 
 export interface GuideSection { id: string; title: string; lines: string[]; }
 
+/** 練級推薦地點（與服務端 levelspot.go 同表；傳送由服務端驗證座標/冷卻/狀態） */
+export interface LevelSpot { min: number; max: number; name: string; enemy: string; note: string; }
+export const LEVEL_SPOTS: LevelSpot[] = [
+  { min: 1, max: 25, name: "新手试练洞窟地下一楼", enemy: "3-10", note: "先熟悉戰鬥與自動戰鬥，之後往阿布的洞窟推進。" },
+  { min: 25, max: 45, name: "吉鲁的海底通路", enemy: "35-38", note: "怪物密集，帶回復道具與陪練。" },
+  { min: 45, max: 60, name: "五兄弟的山寨地下3楼", enemy: "54-56", note: "山寨練功升級穩定，雙陪練更安全。" },
+  { min: 60, max: 80, name: "阿斯玛鲁矿山6楼", enemy: "60-63", note: "礦山深處經驗好，注意補血設定。" },
+  { min: 80, max: 100, name: "漆黑的洞窟 地下1楼", enemy: "87", note: "往深層敵人更強，量力而行。" },
+  { min: 100, max: 120, name: "斯洛克洞窟第六层", enemy: "101-110", note: "衝120級準備轉生前置。" },
+];
+
+/** 按等級推薦地點編號（0 起；超過 120 用最後一個） */
+export function recommendedSpot(level: number): number {
+  const i = LEVEL_SPOTS.findIndex((s) => level <= s.max);
+  return i < 0 ? LEVEL_SPOTS.length - 1 : i;
+}
+
 /** 游戏内指南的章节（顺序即左栏选单顺序） */
 export const GUIDE_SECTIONS: GuideSection[] = [
   {
@@ -52,6 +69,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       "组队中不能用传送员、不能交易、不能摆摊，要做这些先离队。",
       "战斗中按「求救」，别人面向你按画面上方的「参战」就能加入帮忙；加不进去的会变成观战。",
       "组队练级与打任务怪都比单人稳，尤其新手期先组队再走远路。",
+      "新手包：每个角色第一次登入会收到新手包（石币、基本装备、回复道具、记忆的羽毛）与「陪练公仔」，已开的角色也会补送，每人只领一次。",
+      "陪练公仔：在道具栏点击，免费召唤1名「金牌陪练」入队助战，不消耗公仔、不限时间，最多同时2名；队长在队伍页踢走后可再次点击召唤。",
+      "陪练等级与转生跟主人一样，最多0转100级；会自动攻击与治疗，打倒敌人的经验算主人的。陪练不能打排位、决斗与世界Boss。",
     ],
   },
   {
@@ -126,7 +146,12 @@ export class GuideWindow {
   open = false;
   private section = 0;
   private seen: boolean;
-  constructor() {
+  private who: () => { level: number; trans: number };
+  private sendCmd: (text: string) => void;
+  constructor(who: () => { level: number; trans: number } = () => ({ level: 1, trans: 0 }),
+              sendCmd: (text: string) => void = () => {}) {
+    this.who = who;
+    this.sendCmd = sendCmd;
     let v: string | null = null;
     try { v = localStorage.getItem(GUIDE_SEEN_KEY); } catch { /* 无痕模式等读不了，当没看过 */ }
     this.seen = !shouldShowGuideHint(v);
@@ -169,6 +194,7 @@ export class GuideWindow {
       if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) this.section = i;
     });
     const s = GUIDE_SECTIONS[this.section];
+    if (s.id === "leveling") { this.frameLeveling(ui); return; }
     let cy = Y + 64;
     for (const line of s.lines) {
       for (const part of wrapGuideText(line, 27)) {
@@ -180,5 +206,36 @@ export class GuideWindow {
     }
     ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.open = false;
+  }
+
+  /** 練級頁：目前轉生/等級、按等級推薦地點（高亮）、一按傳送（服務端驗證） */
+  private frameLeveling(ui: Ui) {
+    const { level, trans } = this.who();
+    const rec = recommendedSpot(level);
+    let cy = Y + 56;
+    ui.text(X + 168, cy, `目前：${trans}轉 Lv.${level}`, FONT.AQUA, undefined, 16); cy += 26;
+    ui.text(X + 168, cy, "先開自動戰鬥+快速戰鬥（系統→戰鬥設定），補血補氣設定調好%數。", FONT.WHITE); cy += 22;
+    ui.text(X + 168, cy, "新手包有陪練公仔，點擊召喚金牌陪練組隊助戰（最多2名）。", FONT.WHITE); cy += 28;
+    LEVEL_SPOTS.forEach((spot, i) => {
+      const on = i === rec;
+      if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 34, "rgba(200,140,40,0.35)", true);
+      ui.text(X + 168, cy, `${spot.min}-${spot.max}級${on ? "【推薦】" : ""} ${spot.name}（敵人約${spot.enemy}級）`,
+        on ? FONT.YELLOW : FONT.WHITE);
+      if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-spot${i}`)) {
+        this.sendCmd(`/levelspot ${i + 1}`);
+        this.open = false;
+      }
+      cy += 20;
+      ui.text(X + 184, cy, spot.note, FONT.GRAY); cy += 22;
+    });
+    cy += 4;
+    if (ui.text(X + 168, cy, `【立即傳送：${LEVEL_SPOTS[rec].name}】`, FONT.YELLOW, "guide-spot-rec")) {
+      this.sendCmd("/levelspot");
+      this.open = false;
+    }
+    cy += 24;
+    ui.text(X + 168, cy, "傳送冷卻30秒；隊長傳送全隊與陪練跟隨，戰鬥中不能傳送。", FONT.GRAY);
+    ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.open = false;
   }
 }
