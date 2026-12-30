@@ -991,6 +991,30 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 			})
 		case "family": // 家族频道（客户端的 /FM）
 			w.familyChat(e, msg)
+		case "battle":
+			// 戰鬥頻道（2026-12-30 玩家要求）：只派俾同一場戰鬥嘅真人參戰者；
+			// 觀戰者（room.watchers）、場外人、陪練（companionOf != nil）都收唔到。
+			// 禁言同限速喺上面已經處理，同其他頻道一致。
+			if e.fight == nil || e.fight.room == nil || e.companionOf != nil {
+				w.sysMsg(e, "你不在战斗中，无法使用战斗频道。", colorRed)
+				return
+			}
+			inRoom := false
+			for _, m := range e.fight.room.members {
+				if m == e {
+					inRoom = true
+					break
+				}
+			}
+			if !inRoom {
+				w.sysMsg(e, "你不在战斗中，无法使用战斗频道。", colorRed)
+				return
+			}
+			for _, m := range e.fight.room.members {
+				if m != nil && m.companionOf == nil && m.client != nil {
+					m.client.Send(msg)
+				}
+			}
 		case "party":
 			// 队伍频道（CHAR_ISPARTYCHAT）：只有同一队的人听得到，"[队]" 开头（_CHANNEL_MODIFY 的 P|T|）
 			if e.party == nil {

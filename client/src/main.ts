@@ -21,7 +21,7 @@ import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
 import { AiMemory } from "./aismart.ts";
-import { battleChatLayout, chatLayout, chatLineY } from "./chatlayout.ts";
+import { battleChatLayout, battleLogBox, chatLayout, chatLineY } from "./chatlayout.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CGmGiftList, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
 const params = new URLSearchParams(location.search);
@@ -364,7 +364,7 @@ const app: App = {
     c.on("ChatMsg", (m) => {
       if (m.from === "GM" && !m.fromId && screen instanceof FieldScreen) screen.gmReply(m.text); // GM 指令的回应也列在 GM 窗口
       if (!m.from) { const tell = /^(.+?)告诉你：/.exec(m.text); if (tell) lastTell = tell[1]; } // 密语：记住对方，Ctrl+R 回话
-      if (m.from) chat(`${m.channel === "world" ? display("[世界]") : m.channel === "family" ? display("[族]") : ""}${m.from}：${m.text}`, FONT_PAL[m.color] ?? FONT.WHITE, true);
+      if (m.from) chat(`${m.channel === "battle" ? display("[战斗]") : m.channel === "world" ? display("[世界]") : m.channel === "family" ? display("[族]") : ""}${m.from}：${m.text}`, FONT_PAL[m.color] ?? FONT.WHITE, true);
       else chat(m.text, FONT_PAL[m.color] ?? FONT.WHITE);
     });
 
@@ -422,6 +422,7 @@ const app: App = {
     const startBattle = (m: S2CBattleStart) => {
       if (!(screen instanceof FieldScreen) || !field) return;
       const back = screen;
+      back.battleChannel(!m.watch);
       field.target = null;
       // 快速战斗：留在地图画面、音乐不换，BattleScreen 只在背后跑（quickFrame）
       const quick = settings.quickBattle && !m.watch && !m.pvp; // 观战一定看画面；玩家决斗（PK）也一定看画面，不走快速战斗
@@ -451,6 +452,7 @@ const app: App = {
         place: () => [field?.floor ?? -1, field?.self?.x ?? 0, field?.self?.y ?? 0],
         finish: (end) => {
           battle = null;
+          back.battleChannel(false);
           // 战斗结束淡出，回到地图后原来的地图音乐从头播（之后照地图记号）
           if (!quick) audio.fadeOutBgm(() => audio.playBgm(fieldBgm));
           if (end && (end.levelUp > 0 || end.pets?.some((p) => p.levelUp > 0))) audio.se(211); // 升级（结果窗口）
@@ -661,7 +663,7 @@ function keyDir(): number {
 
 class FieldScreen implements Screen {
   private input: InputBox | null = null;
-  private channel: "near" | "party" | "family" | "world" | "allserv" = "near";
+  private channel: "battle" | "near" | "party" | "family" | "world" | "allserv" = "near";
   private talkTarget: number | null = null;
   private moveMode = false; // 原版 MOUSE_CURSOR_MODE_MOVE
   private moveTick = 0;
@@ -782,9 +784,15 @@ class FieldScreen implements Screen {
   /** Tab / 频道钮：附近 → 队伍（组队时）→ 家族（有家族时）→ 世界（开关开着）→ 星球（开关开着）→ 附近（chat.cpp KeyboardTab） */
   private cycleChannel() {
     const inFamily = (familyStatus?.index ?? 0) > 0;
-    const order = (["near", "party", "family", "world", "allserv"] as const).filter((c) => c !== "party" || partyActive()).filter((c) => c !== "family" || inFamily)
+    const order = (["battle", "near", "party", "family", "world", "allserv"] as const).filter((c) => c !== "battle" || (!!battle && !battle.watching)).filter((c) => c !== "party" || partyActive()).filter((c) => c !== "family" || inFamily)
       .filter((c) => c !== "world" || (etcFlag & ETC.WORLD) !== 0).filter((c) => c !== "allserv" || (etcFlag & ETC.ALL_SERV) !== 0);
     this.channel = order[(order.indexOf(this.channel) + 1) % order.length] ?? "near";
+  }
+
+  /** 入戰自動切去戰鬥頻道（只限參戰者，觀戰唔切）；完場切返附近。其他頻道照樣 Tab 切換。 */
+  battleChannel(on: boolean) {
+    if (on) this.channel = "battle";
+    else if (this.channel === "battle") this.channel = "near";
   }
 
   /** 打开画面下方的聊天输入行，text 是预先填进去的字（密语的 "/tell 名字 "） */
@@ -849,16 +857,20 @@ class FieldScreen implements Screen {
     const cl = battleChatLayout(VIEW_W, !!this.input);
     const lines = chatLog.slice(-cl.maxLines);
     ui.withOrigin(0, () => {
-      if (lines.length) ui.box(cl.logBox[0], cl.logBox[1], cl.logBox[2], cl.logBox[3], "rgba(0,0,0,0.55)", true);
+      const lb = battleLogBox(cl, lines.length); // 背景跟行數，半透明細框，唔頂住畫面
+      if (lb) ui.box(lb[0], lb[1], lb[2], lb[3], "rgba(0,0,0,0.38)", true);
       lines.forEach((l, i) => ui.textRaw(8, chatLineY(cl, i, lines.length), l.text, l.color));
-      const label = { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel];
+      const label = { battle: "[战斗]", near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel];
       if (this.input) {
         ui.box(cl.inputBox[0], cl.inputBox[1], cl.inputBox[2], cl.inputBox[3], "rgba(0,0,0,0.92)", true);
         if (ui.textButton(cl.channel[0], cl.channel[1], display(label), FONT.YELLOW, "battle-chan")) this.cycleChannel();
         const inFamily = (familyStatus?.index ?? 0) > 0;
-        if (this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
-      } else if (ui.textButton(8, 530, display(`${label} Enter 说话`), FONT.YELLOW, "battle-chat-open")) {
-        this.openChatInput("", true);
+        if (this.channel === "battle" && !battle || this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
+      } else {
+        ui.box(cl.hintBox[0], cl.hintBox[1], cl.hintBox[2], cl.hintBox[3], "rgba(0,0,0,0.45)", true);
+        if (ui.textButton(8, 530, display(`${label} Enter 说话`), FONT.YELLOW, "battle-chat-open")) {
+          this.openChatInput("", true);
+        }
       }
     });
   }
@@ -1084,8 +1096,8 @@ class FieldScreen implements Screen {
       ui.box(cl.inputBox[0], cl.inputBox[1], cl.inputBox[2], cl.inputBox[3], "rgba(0,0,0,0.92)", true); // 實底，避開高清底欄（556 起）
       // 频道：附近 → 队伍（组队时，CHAT_MODE）→ 家族（有家族时，TalkMode 3 的 /FM）→ 世界
       const inFamily = (familyStatus?.index ?? 0) > 0;
-      if (ui.textButton(cl.channel[0], cl.channel[1], { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
-      if (this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
+      if (ui.textButton(cl.channel[0], cl.channel[1], { battle: "[战斗]", near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
+      if (this.channel === "battle" && !battle || this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
     }
     // 右上角：楼层名与坐标（原版的小地图位置）
     const s = f.self;
