@@ -334,7 +334,7 @@ export class BattleScreen {
     this.pvp = m.pvp;
     this.event = m.event;
     this.turnMs = m.turnTime;
-    speedMul = m.speed > 0 ? Math.max(0.5, Math.min(3, m.speed / 100)) : 1.5;
+    speedMul = m.speed > 0 ? Math.max(0.5, Math.min(10, m.speed / 100)) : 1.5; // 戰鬥速度上限 10（256 加速器）
     this.surprise = m.surprise;
     for (const f of m.fighters) {
       album.seen(f.sprite); // CheckBattleNewPet
@@ -346,7 +346,11 @@ export class BattleScreen {
     }
     const no = String(Math.max(0, m.field)).padStart(2, "0");
     if (this.quick) this.tiles = new Uint16Array(0); // 不画背景
-    else fetch(`${host.root}battlemap/battle${no}.sab`).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then((b) => {
+    else Promise.race([
+      fetch(`${host.root}battlemap/battle${no}.sab`).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status)),
+      // 磚檔 fetch 卡住唔可以令指令選單永遠開唔到（openMenu 等 tiles）：3 秒唔返就當冇背景照打
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("battlemap timeout")), 3000)),
+    ]).then((b) => {
       const v = new DataView(b), t = new Uint16Array(400);
       for (let i = 0; i < 400 && 4 + i * 2 + 1 < b.byteLength; i++) t[i] = v.getUint16(4 + i * 2);
       this.tiles = t;
@@ -385,6 +389,19 @@ export class BattleScreen {
   }
 
   onEnd(m: S2CBattleEnd) { this.end = m; }
+
+  /** 服務端已判完場（收到 BattleEnd），只係動畫未播完 */
+  get ended() { return this.end !== null; }
+
+  private finished = false;
+  /** 即刻收尾回地圖，唔等動畫播完：組隊時隊長先回地圖遇敵開新場，
+   *  隊友上一場動畫未播完，新場 BattleStart 排隊 pending 就落唔到指令（2026-12-30「得我出招」）。 */
+  finishNow() {
+    if (this.finished || !this.end) return;
+    this.finished = true;
+    this.queue.length = 0;
+    this.host.finish(this.end);
+  }
 
   // ---------------- 播放 ----------------
 
@@ -431,9 +448,10 @@ export class BattleScreen {
 
   private waitStep(ms: number, fn?: (now: number) => void): Step {
     let at = -1;
+    const dur = Math.max(FRAME, ms / battleSpeed()); // 等待都跟戰鬥速度縮放，10x 先有加速感、唔卡 queue
     return (now) => {
       if (at < 0) { at = now; fn?.(now); }
-      return now - at >= ms;
+      return now - at >= dur;
     };
   }
 
@@ -1296,7 +1314,7 @@ export class BattleScreen {
     if (this.petMenuAt > 0 && !this.petSent && !this.end) this.petMenu(now);
     if (idle && this.end) {
       if (!this.endIdleAt) this.endIdleAt = now;
-      if (now - this.endIdleAt > 600) this.host.finish(this.end);
+      if (now - this.endIdleAt > 600) this.finishNow();
     }
     const fade = 1 - Math.min(1, (now - this.startAt) / 400);
     if (fade > 0) ui.withOrigin(0, () => ui.box(0, 0, VIEW_W, 600, `rgba(0,0,0,${fade.toFixed(2)})`, true));
@@ -1315,7 +1333,7 @@ export class BattleScreen {
       this.clock = t;
       this.fx = [];
     }
-    if (this.end) { this.host.finish(this.end); return; }
+    if (this.end) { this.finishNow(); return; }
     if (this.menuAt === 0 && !(this.surprise === 2 && this.turns === 0)) this.openMenu(now);
     if (this.menuAt > 0 && !this.sent) this.autoCommand();
     // "快速战斗中"的提示只在打得久的时候显示（等队友下指令、服务端慢）：一般一场几百毫秒就打完，

@@ -143,7 +143,7 @@ type RulesConfig struct {
 	BusStep       int     `yaml:"busStep"`        // 长毛象巴士 / 加美航空每走一步的毫秒数（越小越快，100..2000）
 	VendorTax     int     `yaml:"vendorTax"`      // 摆摊卖出时抽的税（百分比，0..100；原版 0）
 	WalkSpeed     float64 `yaml:"walkSpeed"`      // 走路速度倍数預設（0.5..3，1 是原版、預設 1.5；GM /speed 逐線覆寫）
-	BattleSpeed   float64 `yaml:"battleSpeed"`    // 战斗演出的速度倍数預設（0.5..3，1 是原版、預設 1.5；GM /speed 逐線覆寫）
+	BattleSpeed   float64 `yaml:"battleSpeed"`    // 战斗演出的速度倍数預設（0.5..10，1 是原版、預設 1.5；GM /speed 逐線覆寫）
 	PetDeathLoss  float64 `yaml:"petDeathLoss"`   // 宠物倒下扣掉几级的成长（0..10；0 不扣，照原版）
 	EnemyGuard    float64 `yaml:"enemyGuardRate"` // 敌人选防御的机会倍率（0..1；1 原版，0 不防御）
 	// 离线挂机（world/offline.go）：开启开关、累积上限（小时）、效率倍率（0..1）、最短累积分钟数、一次最多几件道具
@@ -231,8 +231,8 @@ func (c RulesConfig) world() (world.Rules, error) {
 		return world.Rules{}, errors.New("rules.vendorTax 要在 0..100")
 	case c.WalkSpeed < world.SpeedMin || c.WalkSpeed > world.SpeedMax:
 		return world.Rules{}, errors.New("rules.walkSpeed 要在 0.5..3")
-	case c.BattleSpeed < world.SpeedMin || c.BattleSpeed > world.SpeedMax:
-		return world.Rules{}, errors.New("rules.battleSpeed 要在 0.5..3")
+	case c.BattleSpeed < world.SpeedMin || c.BattleSpeed > world.BattleSpeedMax:
+		return world.Rules{}, errors.New("rules.battleSpeed 要在 0.5..10")
 	case c.EnemyGuard < 0 || c.EnemyGuard > 1:
 		return world.Rules{}, errors.New("rules.enemyGuardRate 要在 0..1")
 	case c.CaptureCharmFloor < 0 || c.CaptureCharmFloor > 100:

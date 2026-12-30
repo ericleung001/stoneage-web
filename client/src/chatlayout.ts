@@ -28,6 +28,30 @@ export function chatLayout(viewW: number, inputOpen: boolean): ChatLayout {
   };
 }
 
+export interface BattleChatLayout extends ChatLayout {
+  /** 聊天記錄背景框 [x1,y1,x2,y2]（半透明，唔遮右邊指令面板） */
+  logBox: [number, number, number, number];
+  /** 戰鬥中最多顯示幾行 */
+  maxLines: number;
+}
+
+/** 戰鬥中聊天版面（2026-12-30 玩家常駐要求）：左下角窄框，
+ *  右邊留返俾戰鬥指令面板（800 座標 x>=675，闊螢幕再右移），唔重疊。
+ *  輸入行同地圖一樣喺底，記錄喺輸入行上面。 */
+export function battleChatLayout(viewW: number, inputOpen: boolean): BattleChatLayout {
+  const boxW = Math.min(560, viewW - 140); // 右邊至少留 140 俾指令面板
+  const logBottom = inputOpen ? CHAT_INPUT_TOP - 4 : 548;
+  const maxLines = 5;
+  return {
+    logBottom,
+    inputBox: [4, CHAT_INPUT_TOP, 4 + boxW, CHAT_INPUT_BOTTOM],
+    channel: [8, CHAT_INPUT_TOP + 4],
+    input: [70, CHAT_INPUT_TOP + 4, boxW - 80, 16],
+    logBox: [4, logBottom - maxLines * CHAT_LINE_H - 4, 4 + boxW, logBottom + 2],
+    maxLines,
+  };
+}
+
 /** 第 i 行（共 n 行）嘅文字 y（頂邊） */
 export function chatLineY(layout: ChatLayout, i: number, n: number): number {
   return layout.logBottom - (n - i) * CHAT_LINE_H;

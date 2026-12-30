@@ -20,7 +20,7 @@ import (
 // 唔使重登、唔使重啟；設定存 kv 表，跨重啟保留。
 //
 //   - 預設移動同戰鬥都係 1.5 倍（DefaultRules / config.yaml rules.walkSpeed、battleSpeed）
-//   - GM 調節範圍 0.5..3.0（clampSpeed），超出即拒絕
+//   - GM 調節範圍：移動 0.5..3.0、戰鬥 0.5..10（256 加速器情懷，Leung 2026-12-30），超出即拒絕
 //   - 移動：server 步頻令牌桶（takeStepToken）同 client 步長（EnterFloor.step /
 //     SpeedUpdate.step）一齊按倍率縮放，server 權威，改唔到 client 都快唔過設定
 //   - 戰鬥：演出速度經 BattleStart.speed 送 client；調節後下一場戰鬥生效，
@@ -29,8 +29,9 @@ import (
 //     都可以睇／改全部線嘅速度
 
 const (
-	SpeedMin = 0.5
-	SpeedMax = 3.0
+	SpeedMin       = 0.5
+	SpeedMax       = 3.0  // 移動速度上限
+	BattleSpeedMax = 10.0 // 戰鬥演出速度上限（256 加速器）
 	// DefaultSpeed 是移動／戰鬥速度嘅預設倍率
 	DefaultSpeed = 1.5
 )
@@ -43,9 +44,14 @@ type LineSpeed struct {
 	Battle float64 `json:"battle"`
 }
 
-// clampSpeed 把倍率夾喺允許範圍；NaN／Inf 當唔合法回傳 ok=false
-func clampSpeed(v float64) (float64, bool) {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v < SpeedMin || v > SpeedMax {
+// clampSpeed 移動倍率範圍；clampBattleSpeed 戰鬥倍率範圍（上限 10）。
+// NaN／Inf 當唔合法回傳 ok=false
+func clampSpeed(v float64) (float64, bool) { return clampSpeedMax(v, SpeedMax) }
+func clampBattleSpeed(v float64) (float64, bool) {
+	return clampSpeedMax(v, BattleSpeedMax)
+}
+func clampSpeedMax(v, max float64) (float64, bool) {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < SpeedMin || v > max {
 		return 0, false
 	}
 	return v, true
@@ -70,7 +76,7 @@ func NewSpeedManager(db store.Store, log *slog.Logger, defWalk, defBatt float64)
 	if _, ok := clampSpeed(defWalk); !ok {
 		defWalk = DefaultSpeed
 	}
-	if _, ok := clampSpeed(defBatt); !ok {
+	if _, ok := clampBattleSpeed(defBatt); !ok {
 		defBatt = DefaultSpeed
 	}
 	m := &SpeedManager{db: db, log: log, defWalk: defWalk, defBatt: defBatt,
@@ -93,7 +99,7 @@ func NewSpeedManager(db store.Store, log *slog.Logger, defWalk, defBatt float64)
 					if _, ok := clampSpeed(v.Walk); !ok {
 						v.Walk = defWalk
 					}
-					if _, ok := clampSpeed(v.Battle); !ok {
+					if _, ok := clampBattleSpeed(v.Battle); !ok {
 						v.Battle = defBatt
 					}
 					m.saved[id] = v
@@ -169,11 +175,16 @@ func (m *SpeedManager) StatusText() string {
 // 回傳套用咗嘅線 ID 清單；倍率唔合法或線唔存在回傳 error。
 // 套用經各線 world 協程（post，唔阻塞呼叫者），並廣播 SpeedUpdate 俾在線玩家。
 func (m *SpeedManager) Set(id int, kind string, v float64) ([]int, error) {
-	if _, ok := clampSpeed(v); !ok {
-		return nil, fmt.Errorf("倍率要在 %g..%g", SpeedMin, SpeedMax)
-	}
 	if kind != "walk" && kind != "battle" && kind != "both" {
 		return nil, fmt.Errorf("種類要是 walk / battle / both")
+	}
+	// battle 可去到 10；walk/both 受移動上限 3 約束
+	max := SpeedMax
+	if kind == "battle" {
+		max = BattleSpeedMax
+	}
+	if _, ok := clampSpeedMax(v, max); !ok {
+		return nil, fmt.Errorf("倍率要在 %g..%g", SpeedMin, max)
 	}
 	m.mu.Lock()
 	var ids []int
@@ -272,7 +283,7 @@ func (w *World) gmSpeed(args []string) string {
 	if len(args) == 1 {
 		v, err := strconv.ParseFloat(args[0], 64)
 		if err != nil {
-			return "用法：/speed [status] 或 /speed <線|all> <walk|battle|both> <倍率 0.5..3>"
+			return "用法：/speed [status] 或 /speed <線|all> <walk|battle|both> <倍率：移動0.5..3 戰鬥0.5..10>"
 		}
 		ids, err := w.speeds.Set(w.LineID, "both", v)
 		if err != nil {
@@ -281,7 +292,7 @@ func (w *World) gmSpeed(args []string) string {
 		return fmt.Sprintf("已設定 %v 線移動+戰鬥 %gx（移動即時、戰鬥下一場生效）", ids, v)
 	}
 	if len(args) != 3 {
-		return "用法：/speed <線|all> <walk|battle|both> <倍率 0.5..3>"
+		return "用法：/speed <線|all> <walk|battle|both> <倍率：移動0.5..3 戰鬥0.5..10>"
 	}
 	id := 0
 	if args[0] != "all" {
@@ -302,7 +313,7 @@ func (w *World) gmSpeed(args []string) string {
 	}
 	v, err := strconv.ParseFloat(args[2], 64)
 	if err != nil {
-		return "倍率要是數字（0.5..3）"
+		return "倍率要是數字（移動0.5..3、戰鬥0.5..10）"
 	}
 	ids, err := w.speeds.Set(id, kind, v)
 	if err != nil {

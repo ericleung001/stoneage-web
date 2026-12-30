@@ -21,7 +21,7 @@ import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
 import { AiMemory } from "./aismart.ts";
-import { chatLayout, chatLineY } from "./chatlayout.ts";
+import { battleChatLayout, chatLayout, chatLineY } from "./chatlayout.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CGmGiftList, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
 const params = new URLSearchParams(location.search);
@@ -414,6 +414,8 @@ const app: App = {
     c.on("BattleJoin", (m) => battleMsg(() => battle?.join(m)));
     // 战斗：遇敌时切到战斗画面，打完回到原来的地图画面
     c.on("BattleStart", (m) => {
+      // 上一場已完場但動畫未播完：即刻收尾開新場，唔好排隊令隊友落唔到指令（2026-12-30「得我出招」）
+      if (battle?.ended) battle.finishNow();
       if (battle) { pendingBattle = { start: m, queue: [] }; return; }
       startBattle(m);
     });
@@ -468,7 +470,7 @@ const app: App = {
       const b = battle;
       // 戰鬥畫面物件註冊 leave 鉤子，保證在任何情境下切換離開戰鬥畫面皆會重置戰鬥狀態。
       if (!quick) app.go({
-        frame: (now) => { if (field) updatePalette(now, field.palette); b.frame(now); },
+        frame: (now) => { if (field) updatePalette(now, field.palette); b.frame(now); back.battleChatFrame(); },
         leave: () => { if (battle === b) { battle = null; pendingBattle = null; } },
       });
     };
@@ -786,8 +788,8 @@ class FieldScreen implements Screen {
   }
 
   /** 打开画面下方的聊天输入行，text 是预先填进去的字（密语的 "/tell 名字 "） */
-  private openChatInput(text = "") {
-    const cl = chatLayout(VIEW_W, true);
+  private openChatInput(text = "", inBattle = false) {
+    const cl = inBattle ? battleChatLayout(VIEW_W, true) : chatLayout(VIEW_W, true);
     this.input = new InputBox(canvas, cl.input[0], cl.input[1], cl.input[2], cl.input[3], { maxLength: 120, anchored: true, solid: true }); // 貼左邊實底，唔跟 800 置中偏移
     this.input.el.style.color = FONT_PAL[settings.chatColor];
     if (text) this.input.el.value = text;
@@ -837,7 +839,29 @@ class FieldScreen implements Screen {
     keyPressed.add("Escape");
   }
   touchSystem() { if (!modal && !battle && !this.input) this.menus.toggleSystem(); }
-  touchChat() { if (battle) return; if (!modal && !this.input) this.openChatInput(); else this.input?.focus(); }
+  touchChat() { if (!modal && !this.input) this.openChatInput("", !!battle); else this.input?.focus(); }
+
+  /** 戰鬥中聊天常駐（2026-12-30 玩家要求）：左下角記錄+輸入，Enter/撳頻道標籤開輸入，
+   *  頻道同地圖一樣切換（附近/隊伍/世界/星球），唔遮右邊指令面板。 */
+  battleChatFrame() {
+    if (keyPressed.has("Enter") && !modal && !this.input) this.openChatInput("", true);
+    if (keyPressed.has("Ctrl+r") && !modal && !this.input && lastTell) this.openChatInput(`/tell ${lastTell} `, true);
+    const cl = battleChatLayout(VIEW_W, !!this.input);
+    const lines = chatLog.slice(-cl.maxLines);
+    ui.withOrigin(0, () => {
+      if (lines.length) ui.box(cl.logBox[0], cl.logBox[1], cl.logBox[2], cl.logBox[3], "rgba(0,0,0,0.55)", true);
+      lines.forEach((l, i) => ui.textRaw(8, chatLineY(cl, i, lines.length), l.text, l.color));
+      const label = { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel];
+      if (this.input) {
+        ui.box(cl.inputBox[0], cl.inputBox[1], cl.inputBox[2], cl.inputBox[3], "rgba(0,0,0,0.92)", true);
+        if (ui.textButton(cl.channel[0], cl.channel[1], display(label), FONT.YELLOW, "battle-chan")) this.cycleChannel();
+        const inFamily = (familyStatus?.index ?? 0) > 0;
+        if (this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
+      } else if (ui.textButton(8, 530, display(`${label} Enter 说话`), FONT.YELLOW, "battle-chat-open")) {
+        this.openChatInput("", true);
+      }
+    });
+  }
   touchAuto() { this.menus.toggleAuto(); }
 
   showDuelResult(delta: number, dp: number) { this.menus.showDuelResult(delta, dp); }
