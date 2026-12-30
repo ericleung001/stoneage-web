@@ -71,13 +71,30 @@ func (s *sqliteStore) ClaimStarterRideBooks(ctx context.Context, accountID, char
 	return n > 0, err
 }
 
-// ClaimStarterPackWithRideBooks 新角色一次過原子登記新手包+騎乘書，防崩潰/多線重派。
-func (s *sqliteStore) ClaimStarterPackWithRideBooks(ctx context.Context, accountID, charID int64) (bool, error) {
-	if err := s.ensureStarterTable(ctx); err != nil {
+func (s *sqliteStore) ensureStarterPetTable(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS starter_pet_claims (
+		char_id INTEGER PRIMARY KEY REFERENCES characters(id),
+		account_id INTEGER NOT NULL DEFAULT 0,
+		claimed_at INTEGER NOT NULL)`)
+	return err
+}
+
+// StarterPetClaimed 查角色領過新手寵未。
+func (s *sqliteStore) StarterPetClaimed(ctx context.Context, charID int64) (bool, error) {
+	if err := s.ensureStarterPetTable(ctx); err != nil {
 		return false, err
 	}
-	if err := s.ensureStarterRideBooksTable(ctx); err != nil {
-		return false, err
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM starter_pet_claims WHERE char_id = ?`, charID).Scan(&n)
+	return n > 0, err
+}
+
+// claimStarterTables 一次過原子登記多張新手台賬，任一已領過就全部唔登記。
+func (s *sqliteStore) claimStarterTables(ctx context.Context, accountID, charID int64, tables []string) (bool, error) {
+	for _, ensure := range []func(context.Context) error{s.ensureStarterTable, s.ensureStarterRideBooksTable, s.ensureStarterPetTable} {
+		if err := ensure(ctx); err != nil {
+			return false, err
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -85,7 +102,7 @@ func (s *sqliteStore) ClaimStarterPackWithRideBooks(ctx context.Context, account
 	}
 	defer tx.Rollback()
 	now := time.Now().Unix()
-	for _, table := range []string{"starter_pack_claims", "starter_ride_books_claims"} {
+	for _, table := range tables {
 		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO `+table+`(char_id, account_id, claimed_at) VALUES(?,?,?)`, charID, accountID, now)
 		if err != nil {
 			return false, err
@@ -99,4 +116,29 @@ func (s *sqliteStore) ClaimStarterPackWithRideBooks(ctx context.Context, account
 		}
 	}
 	return true, tx.Commit()
+}
+
+// ClaimStarterPackWithRideBooks 新角色一次過原子登記新手包+騎乘書，防崩潰/多線重派。
+func (s *sqliteStore) ClaimStarterPackWithRideBooks(ctx context.Context, accountID, charID int64) (bool, error) {
+	return s.claimStarterTables(ctx, accountID, charID, []string{"starter_pack_claims", "starter_ride_books_claims"})
+}
+
+// ClaimStarterAll 新角色一次過原子登記新手包+騎乘書+新手寵。
+func (s *sqliteStore) ClaimStarterAll(ctx context.Context, accountID, charID int64) (bool, error) {
+	return s.claimStarterTables(ctx, accountID, charID, []string{"starter_pack_claims", "starter_ride_books_claims", "starter_pet_claims"})
+}
+
+// ClaimStarterBackfill 舊角色補送：原子登記未領嘅騎乘書/新手寵台賬。
+func (s *sqliteStore) ClaimStarterBackfill(ctx context.Context, accountID, charID int64, books, pet bool) (bool, error) {
+	var tables []string
+	if books {
+		tables = append(tables, "starter_ride_books_claims")
+	}
+	if pet {
+		tables = append(tables, "starter_pet_claims")
+	}
+	if len(tables) == 0 {
+		return false, nil
+	}
+	return s.claimStarterTables(ctx, accountID, charID, tables)
 }

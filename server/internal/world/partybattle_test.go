@@ -49,12 +49,14 @@ func TestPartyBattleBothHumansAct(t *testing.T) {
 	}
 	// 隊長先落指令：唔結算（隊友未落）
 	w.BattleCommand(a, "attack", enemySlot, -1)
+	w.BattlePetCommand(a, -1, enemySlot) // 新手寵出戰，寵物指令都要落
 	if _, ok := find[*proto.BattleTurn](cla.take()); ok {
 		t.Fatal("隊友未落指令就結算咗，隊友出唔到招")
 	}
 	clb.take()
 	// 隊友落指令：結算，兩名真人都要有攻擊事件
 	w.BattleCommand(b, "attack", enemySlot, -1)
+	w.BattlePetCommand(b, -1, enemySlot)
 	turn, ok := find[*proto.BattleTurn](clb.take())
 	if !ok {
 		t.Fatal("兩人都落指令後應結算")
@@ -70,10 +72,12 @@ func TestPartyBattleBothHumansAct(t *testing.T) {
 	// 第二回合隊友先落、隊長後落，同樣要等齊
 	cla.take()
 	w.BattleCommand(b, "guard", -1, -1)
+	w.BattlePetCommand(b, -1, enemySlot)
 	if _, ok := find[*proto.BattleTurn](clb.take()); ok {
 		t.Fatal("第二回合隊長未落指令就結算咗")
 	}
 	w.BattleCommand(a, "guard", -1, -1)
+	w.BattlePetCommand(a, -1, enemySlot)
 	if _, ok := find[*proto.BattleTurn](cla.take()); !ok {
 		t.Fatal("第二回合兩人落齊應結算")
 	}
@@ -81,6 +85,7 @@ func TestPartyBattleBothHumansAct(t *testing.T) {
 	cla.take()
 	clb.take()
 	w.BattleCommand(a, "attack", enemySlot, -1)
+	w.BattlePetCommand(a, -1, enemySlot) // 新手寵出戰，寵物指令都要落
 	w.Do(func() { w.resolveTurn(w.players[a].fight.room) })
 	turn, ok = find[*proto.BattleTurn](cla.take())
 	if !ok {

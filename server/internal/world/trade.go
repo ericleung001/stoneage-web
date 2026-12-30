@@ -218,6 +218,10 @@ func (w *World) tradePut(me, other *tradeSide, kind string, slot, amount int) bo
 			w.sysMsg(e, "家族守护兽无法交易。", colorYellow)
 			return false
 		}
+		if p.StarterPet {
+			w.sysMsg(e, "新手宠物无法交易。", colorYellow)
+			return false
+		}
 		for _, it := range p.Items {
 			if it != nil && strings.HasPrefix(w.itemName(it), "*") {
 				w.sysMsg(e, "宠物身上有绑定的道具无法交易！", colorYellow)

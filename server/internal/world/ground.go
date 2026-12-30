@@ -233,6 +233,9 @@ func (w *World) dropPet(e *entity, slot int) {
 	case e.pets.Ride == slot:
 		w.sysMsg(e, "骑乘中的宠物无法丢出！", colorYellow)
 		return
+	case p.StarterPet:
+		w.sysMsg(e, "新手宠物无法丢出！", colorYellow)
+		return
 	case strings.HasPrefix(p.Name, "*") || strings.HasPrefix(p.FreeName, "*"):
 		w.sysMsg(e, "绑定宠物无法丢出！", colorYellow)
 		return

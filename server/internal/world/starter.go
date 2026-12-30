@@ -17,6 +17,7 @@ package world
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"sa/server/internal/battle"
@@ -65,8 +66,26 @@ func ensureDollDef(game *data.Game) {
 type starterStore interface {
 	StarterPackClaimed(ctx context.Context, charID int64) (bool, error)
 	StarterRideBooksClaimed(ctx context.Context, charID int64) (bool, error)
-	ClaimStarterRideBooks(ctx context.Context, accountID, charID int64) (bool, error)
-	ClaimStarterPackWithRideBooks(ctx context.Context, accountID, charID int64) (bool, error)
+	StarterPetClaimed(ctx context.Context, charID int64) (bool, error)
+	ClaimStarterAll(ctx context.Context, accountID, charID int64) (bool, error)
+	ClaimStarterBackfill(ctx context.Context, accountID, charID int64, books, pet bool) (bool, error)
+}
+
+// StarterPetTempNo 是新手包送的朵拉比斯（enemybase temp 274，成長 24/31/20/30，風100）。
+const StarterPetTempNo = 274
+
+// newStarterPet 建立 Lv1 朵拉比斯：忠誠直接 100（VariableAI 10000），綁定（StarterPet 旗）。
+func (w *World) newStarterPet(e *entity) *Pet {
+	if w.game.Battle == nil || w.game.Battle.Temps[StarterPetTempNo] == nil {
+		return nil
+	}
+	pet := w.petFromEnemy(&data.Enemy{TempNo: StarterPetTempNo, LvMin: 1, LvMax: 1})
+	pet.Level, pet.GetLevel = 1, 1
+	pet.Owner = e.char.ID
+	pet.VariableAI = 100 * 100
+	pet.StarterPet = true
+	pet.HP = w.petMaxHP(pet)
+	return pet
 }
 
 func (w *World) starter() starterStore {
@@ -105,8 +124,8 @@ func (w *World) starterGrant() RewardGrant {
 }
 
 // grantStarterPack 上線時派新手包（Enter 呼叫，送狀態之前）：
-// 已領過跳過；背包/石幣放唔下就提示兼唔消耗資格，下次上線再派；
-// 台賬原子登記成功先派獎，派完同步存檔（崩潰唔會重派又唔會唔見）。
+// 新角色一次過派新手包+騎乘書+朵拉比斯；已開角色補送未領嘅騎乘書/朵拉比斯。
+// 背包或寵物欄放唔下就提示兼唔消耗資格，下次上線再派；台賬原子登記成功先派，派完同步存檔。
 func (w *World) grantStarterPack(e *entity) {
 	cfg := w.starterCfg()
 	if !cfg.Enabled || e.companionOf != nil {
@@ -128,25 +147,52 @@ func (w *World) grantStarterPack(e *entity) {
 		w.log.Error("查騎乘書台賬失敗", "char", e.name, "err", err)
 		return
 	}
-	if claimed && rideClaimed {
+	petClaimed, err := ss.StarterPetClaimed(ctx, e.char.ID)
+	if err != nil {
+		w.log.Error("查新手寵台賬失敗", "char", e.name, "err", err)
 		return
 	}
-	backfillBooks := claimed && !rideClaimed
-	g := w.starterGrant()
+	if claimed && rideClaimed && petClaimed {
+		return
+	}
+	full := !claimed
+	needBooks := full || !rideClaimed
+	needPet := full || !petClaimed
+	var g RewardGrant
 	label := "新手包"
-	if backfillBooks {
-		g = RewardGrant{Items: append([]RewardItem{}, cfg.RideBooks...)}
-		label = "常用騎乘書補送"
+	if full {
+		g = w.starterGrant()
+	} else {
+		var parts []string
+		if needBooks {
+			g.Items = append(g.Items, cfg.RideBooks...)
+			parts = append(parts, "常用騎乘書")
+		}
+		if needPet {
+			parts = append(parts, "朵拉比斯")
+		}
+		label = strings.Join(parts, "+") + "補送"
 	}
 	if reason := w.grantFits(e, g); reason != "" {
 		w.sysMsg(e, label+"未領取："+reason+"，整理好後重新登入即可領取。", colorYellow)
 		return
 	}
+	if needPet && e.pets.free() < 0 {
+		w.sysMsg(e, label+"未領取：寵物欄已滿，整理好後重新登入即可領取。", colorYellow)
+		return
+	}
+	var pet *Pet
+	if needPet {
+		if pet = w.newStarterPet(e); pet == nil {
+			w.log.Error("新手寵模板缺失", "char", e.name, "temp", StarterPetTempNo)
+			return
+		}
+	}
 	var ok bool
-	if backfillBooks {
-		ok, err = ss.ClaimStarterRideBooks(ctx, e.char.AccountID, e.char.ID)
+	if full {
+		ok, err = ss.ClaimStarterAll(ctx, e.char.AccountID, e.char.ID)
 	} else {
-		ok, err = ss.ClaimStarterPackWithRideBooks(ctx, e.char.AccountID, e.char.ID)
+		ok, err = ss.ClaimStarterBackfill(ctx, e.char.AccountID, e.char.ID, needBooks, needPet)
 	}
 	if err != nil {
 		w.log.Error("登記新手包台賬失敗", "char", e.name, "err", err)
@@ -169,13 +215,26 @@ func (w *World) grantStarterPack(e *entity) {
 		}
 	}
 	e.char.Items = e.inv.String()
+	if pet != nil {
+		slot := w.addPet(e, pet)
+		if slot >= 0 && e.pets.Battle < 0 {
+			e.pets.Battle = slot // 直接設出戰，新手即刻用到
+		}
+		e.char.Pets = e.pets.String()
+		w.petRankInvalidate()
+	}
 	if err := w.db.SaveProgress(ctx, e.char); err != nil {
 		w.log.Error("新手包存檔失敗（下線/定期存檔會再存）", "char", e.name, "err", err)
 	}
-	if backfillBooks {
+	switch {
+	case full:
+		w.sysMsg(e, "收到新手包："+w.grantText(g)+"，仲有一隻朵拉比斯（忠誠100）！用朵拉比斯騎乘書學咗就可以騎，點擊「陪練公仔」召喚金牌陪練助戰。", colorYellow)
+	case needPet && needBooks:
+		w.sysMsg(e, "收到補送：常用騎乘書同一隻朵拉比斯（忠誠100），用朵拉比斯騎乘書學咗就可以騎。", colorYellow)
+	case needPet:
+		w.sysMsg(e, "收到補送：一隻朵拉比斯（忠誠100），用朵拉比斯騎乘書學咗就可以騎。", colorYellow)
+	default:
 		w.sysMsg(e, "收到常用騎乘書補送："+w.grantText(g)+"。寵物忠誠100時使用對應騎乘書，即可騎乘。", colorYellow)
-	} else {
-		w.sysMsg(e, "收到新手包："+w.grantText(g)+"。點擊道具欄的「陪練公仔」即可召喚金牌陪練入隊助戰！", colorYellow)
 	}
 }
 

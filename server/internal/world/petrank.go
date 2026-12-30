@@ -216,7 +216,7 @@ func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 
 	var all []*petRankCandidate
 	add := func(charID int64, src source, loc string, index int, p *Pet) {
-		if p == nil || p.Away || p.Guard {
+		if p == nil || p.Away || p.Guard || p.StarterPet {
 			return
 		}
 		d := p.derive() // 加成前原始值：唔計道具、唔計排行加成
