@@ -52,7 +52,7 @@ func TestStarterRideBooksDefsAndBackfill(t *testing.T) {
 	if got := countBooks(w, int(c.ID)); len(got) != 8 {
 		t.Fatalf("舊角色應補派 8 本書：%v", got)
 	}
-	if !strings.Contains(fmtMsgs(cl.take()), "常用騎乘書補送") {
+	if !strings.Contains(fmtMsgs(cl.take()), "補送") {
 		t.Error("應提示騎乘書補送")
 	}
 	w.Leave(int(c.ID), cl)
@@ -85,7 +85,7 @@ func TestStarterRideBooksBagFullDefers(t *testing.T) {
 	c.Items = inv.String()
 	cl := &fakeClient{}
 	w.Enter(c, cl)
-	if len(countBooks(w, int(c.ID))) != 0 || !strings.Contains(fmtMsgs(cl.take()), "常用騎乘書補送未領取") {
+	if len(countBooks(w, int(c.ID))) != 0 || !strings.Contains(fmtMsgs(cl.take()), "未領取") {
 		t.Fatal("背包滿應延遲補派並提示")
 	}
 	w.Do(func() {

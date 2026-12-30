@@ -331,6 +331,9 @@ func (w *World) petSell(e *entity, n *entity, i int) string {
 	if pet.Away {
 		return "\n\n送信中的宠物无法贩卖喔！"
 	}
+	if pet.StarterPet {
+		return "\n\n新手宠物无法贩卖喔！"
+	}
 	cost := w.petSellCost(e, n, pet)
 	w.removePet(e, i)
 	e.char.Gold = min(maxGold(e.char.Trans), e.char.Gold+cost) // CHAR_AddGold

@@ -169,6 +169,9 @@ func (w *World) vendorSet(e *entity, title string, kinds, slots, prices []int) {
 			case p.Guard:
 				w.sysMsg(e, "家族守护兽无法贩卖，该选项取消", colorYellow)
 				continue
+			case p.StarterPet:
+				w.sysMsg(e, "新手宠物无法贩卖，该选项取消", colorYellow)
+				continue
 			case e.pets.Ride == v.slot:
 				w.sysMsg(e, "骑乘中的宠物无法贩卖，该选项取消", colorYellow)
 				continue

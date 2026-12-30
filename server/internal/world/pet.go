@@ -51,7 +51,8 @@ type Pet struct {
 	GetLevel   int    `json:"getlv"` // CHAR_PETGETLV：捕获时的等级
 	LimitLevel int    `json:"limit,omitempty"`
 	Trans      int    `json:"trans,omitempty"`
-	EventPet   bool   `json:"ev,omitempty"` // CHAR_ENDEVENT：任务给的宠物（任务条件里写了 EV 的才认它）
+	EventPet   bool   `json:"ev,omitempty"`      // CHAR_ENDEVENT：任务给的宠物（任务条件里写了 EV 的才认它）
+	StarterPet bool   `json:"starter,omitempty"` // 新手包送的朵拉比斯：綁定，唔可交易/擺攤/寵物郵寄/丟出/販賣，唔入排行榜
 	// Mag 是魔法熟练度与抗魔（CHAR_EARTH_EXP.. 等），没打过魔法的宠物为 nil
 	Mag *battle.MagicSkill `json:"mag,omitempty"`
 	// Items 是身上的道具（_PET_ITEM，7 格，petitem.go），都没有时为 nil
@@ -425,6 +426,10 @@ func (w *World) PetDrop(charID, slot int) {
 		}
 		if e.pets.Pets[slot].Guard {
 			w.sysMsg(e, "家族守护兽无法丢出！", colorYellow)
+			return
+		}
+		if e.pets.Pets[slot].StarterPet {
+			w.sysMsg(e, "新手宠物无法丢出！", colorYellow)
 			return
 		}
 		w.dropPet(e, slot) // 放到地上（ground.go）
