@@ -249,7 +249,8 @@ export class BattleScreen {
   private host: BattleHost;
   private fighters = new Map<number, Fighter>();
   private me: number;
-  private watch = false;         // 观战（BattleStart.watch）：没有指令面板，只看；"离开观战"送 BattleCommand leave
+  private watch = false;
+  get watching() { return this.watch; } // 觀戰者唔可以用戰鬥頻道（main.ts cycleChannel）         // 观战（BattleStart.watch）：没有指令面板，只看；"离开观战"送 BattleCommand leave
   private turnMs: number;
   private surprise: number;
   private tiles: Uint16Array | null = null;
