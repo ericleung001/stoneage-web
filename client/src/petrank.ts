@@ -52,6 +52,25 @@ export function fmtGrow(v: number): string {
   return (v / 100).toFixed(2);
 }
 
+/** 加成文字換行：先按「；」分段，再逐字量闊度折行，唔突穿詳情面板右邊 */
+export function wrapBonus(text: string, maxWidth: number, widthOf: (s: string) => number = measure): string[] {
+  const lines: string[] = [];
+  let line = "";
+  const push = () => { if (line) lines.push(line); line = ""; };
+  for (const seg of text.split("；")) {
+    const piece = line ? `；${seg}` : seg;
+    if (widthOf(line + piece) <= maxWidth) { line += piece; continue; }
+    push();
+    // 單段本身太長就逐字折
+    for (const ch of seg) {
+      if (line && widthOf(line + ch) > maxWidth) push();
+      line += ch;
+    }
+  }
+  push();
+  return lines.length ? lines : [""];
+}
+
 export class PetRankWindow {
   open = false;
   private enabled = true;
@@ -250,20 +269,24 @@ export class PetRankWindow {
     ui.text(x + 12, cy, "属性", FONT.AQUA);
     const attrs = ["地", "水", "火", "风"].map((n, i) => `${n}${e.attrs[i] ?? 0}`).join("　");
     ui.text(x + 64, cy, attrs, FONT.WHITE);
-    cy += 24;
+    cy += 22;
     ui.text(x + 12, cy, "抗性", FONT.AQUA);
     const resist = ["毒", "麻", "眠", "石", "醉", "乱"].map((n, i) => `${n}${e.resist[i] ?? 0}`).join("　");
     ui.text(x + 64, cy, resist, FONT.WHITE);
     ui.text(x + 64 + measure(resist) + 14, cy, "（五抗加成不含麻）", FONT.GRAY);
-    cy += 24;
+    cy += 22;
     ui.text(x + 12, cy, "加成", FONT.AQUA);
-    ui.text(x + 64, cy, e.bonus, FONT.YELLOW);
-    cy += 30;
+    // 加成可長達四段，折行入面板闊度（右邊留 20px），唔再突穿右邊
+    for (const line of wrapBonus(e.bonus, L.detail.w - 64 - 20)) {
+      ui.text(x + 64, cy, line, FONT.YELLOW);
+      cy += 18;
+    }
+    cy += 6;
     // 成長表：欄 攻/防/敏/血，行 1级初值/每级成长/140级预测
     const cols = ["攻", "防", "敏", "血"];
     const colX = [x + 150, x + 230, x + 310, x + 390];
     cols.forEach((c, i) => ui.text(colX[i], cy, c, FONT.AQUA));
-    cy += 22;
+    cy += 20;
     const rows: [string, string[]][] = [
       ["1级初值", e.init.map(String)],
       ["每级成长", e.grow.map(fmtGrow)],
@@ -272,7 +295,7 @@ export class PetRankWindow {
     for (const [label, vals] of rows) {
       ui.text(x + 12, cy, label, FONT.GRAY);
       vals.forEach((v, i) => ui.text(colX[i], cy, v, FONT.WHITE));
-      cy += 22;
+      cy += 20;
     }
     cy += 4;
     ui.text(x + 12, cy, "总战力 = 血/4 + 攻 + 防 + 敏；点上面卡片看其他名次。", FONT.GRAY);
