@@ -88,6 +88,7 @@ type entity struct {
 	muteUntil        time.Time    // GM 的 /mute：这之前不能说话（持久化在 account_mutes，上线时读入）
 	mind             int          // 留在头上的心情图示（CHAR_MIND_NUM：睡觉 / 咖啡 / 强调）
 	worldSentAt      time.Time    // 上次在世界频道说话（CHAR_WORKWORLDSENDTIME）
+	allServSentAt    time.Time    // 上次在星球频道说话（同世界频道 5 秒防刷屏）
 	chatTokens       float64      // 说话的令牌桶（chatBurst 满、每秒回 chatPerSecond），刷屏的句子直接丢掉
 	chatAt           time.Time
 	dbAt             time.Time // 上次在世界协程里替它同步查库（传言板、强者表）的时间：刷太快就不理，免得卡住所有人
@@ -387,10 +388,10 @@ func (w *World) Enter(c store.Character, cl Client) {
 		e.addExp = parseAddExp(c.AddExp)
 		e.book = parseAddressBook(c.AddressBook)
 		e.fmc = parseFmChar(c.Family)
-		w.grantStarterPack(e) // 新手包（新創+已開角色補送，台賬防重複；starter.go）
+		w.grantStarterPack(e)           // 新手包（新創+已開角色補送，台賬防重複；starter.go）
 		offlineSum := w.claimOffline(e) // 离线挂机领取（道具/宠物/家族都解析好之后、送状态之前，结算后资料就是新的）
 		e.sprite = w.equipSprite(e)
-		e.fs = fsParty | fsAllServ // 上线时组队开着（_ALWAYS_TEAM_OPEN），交易、名片关着（char.c CHAR_ISTRADE / ISTRADECARD = 0）；星球频道收得到
+		e.fs = fsParty | fsWorld | fsAllServ // 上线时组队开着（_ALWAYS_TEAM_OPEN），交易、名片关着（char.c CHAR_ISTRADE / ISTRADECARD = 0）；世界/星球频道预设开，新手即刻用得
 		cl.Send(&proto.Self{ID: e.id, Name: e.name, Sprite: e.sprite})
 		w.famLogin(e) // ACFMCharLogin：F 状态、家族频道
 		cl.Send(&proto.Flags{Flags: e.fs})
@@ -487,7 +488,7 @@ func (w *World) leave(e *entity) {
 	w.vendorClear(e)
 	w.dropItemsAtLogout(e)
 	w.despawnCompanionsOf(e) // 陪練跟主人下線消失（starter.go）
-	w.leaveParty(e, true) // _CHAR_logout：CHAR_DischargeParty
+	w.leaveParty(e, true)    // _CHAR_logout：CHAR_DischargeParty
 	if o := w.followPetOf(e); o != nil {
 		w.pickupFollowPet(e, o) // 下线收回溜着的宠物（栏位满了就留在地上，回来还能右键收回）
 	}
@@ -962,8 +963,13 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 			}
 		case "allserv":
 			// 星球频道（char_talk.c _ALL_SERV_SEND：转生、等级、声望门槛同世界频道的写法；原版经 AC 广播到所有 gmsv，这里是同一进程的所有线路）
+			// 额外新功能：同世界频道一样两句之间隔 5 秒防刷屏。
+			now := w.now()
 			r := w.Rules
 			switch {
+			case now.Sub(e.allServSentAt) <= worldChatGap:
+				w.sysMsg(e, "每次使用星球频道需间隔五秒才能使用星球频道!", colorRed)
+				return
 			case e.char.Trans < r.AllServTrans || e.char.Level < r.AllServLevel:
 				w.sysMsg(e, "您的转生等级未达到要求,暂不能使用星球频道!", colorRed)
 				return
@@ -972,6 +978,7 @@ func (w *World) Chat(charID int, channel, text string, color, area int) {
 				return
 			}
 			e.char.Fame -= r.AllServFame
+			e.allServSentAt = now
 			if r.AllServFame > 0 {
 				w.saveProgress(e)
 			}

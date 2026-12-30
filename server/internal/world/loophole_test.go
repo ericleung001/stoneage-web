@@ -236,3 +236,47 @@ func TestWorldChannelLimits(t *testing.T) {
 		t.Error("5 秒内第二句不应说出去")
 	}
 }
+
+// 門檻全 0（生產 config）：新手一開始就用得世界/星球頻道；星球頻道同世界頻道一樣 5 秒防刷屏。
+func TestOpenWorldAndPlanetChannels(t *testing.T) {
+	w, db, _ := setup(t)
+	w.Rules.WorldTrans, w.Rules.WorldLevel, w.Rules.WorldFame = 0, 0, 0
+	w.Rules.AllServTrans, w.Rules.AllServLevel, w.Rules.AllServFame = 0, 0, 0
+	w.ShareFamilies(w.fam) // 單線測試也要註冊跨線廣播名單（生產由 LineManager 做）
+	ca := newChar(t, db, "newshouter", 1000, 47, 82)
+	cb := newChar(t, db, "newlistener", 1000, 47, 82)
+	cla, clb := &fakeClient{}, &fakeClient{}
+	w.Enter(ca, cla)
+	w.Enter(cb, clb)
+	a := int(ca.ID)
+	w.Do(func() {})
+	cla.take()
+	clb.take()
+	heard := func(channel string) bool {
+		for range 20 { // 星球頻道經各線協程非同步廣播，等一等
+			w.Do(func() {})
+			for _, m := range clb.take() {
+				if c, ok := m.(*proto.ChatMsg); ok && c.Channel == channel {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	w.Chat(a, "world", "hi world", 0, 3)
+	if !heard("world") {
+		t.Error("新手應即刻用得世界頻道")
+	}
+	w.Chat(a, "world", "again", 0, 3)
+	if heard("world") || !strings.Contains(fmtMsgs(cla.take()), "间隔五秒") {
+		t.Error("世界頻道 5 秒內第二句應被擋")
+	}
+	w.Chat(a, "allserv", "hi planet", 0, 3)
+	if !heard("allserv") {
+		t.Error("新手應即刻用得星球頻道")
+	}
+	w.Chat(a, "allserv", "again", 0, 3)
+	if heard("allserv") || !strings.Contains(fmtMsgs(cla.take()), "间隔五秒") {
+		t.Error("星球頻道 5 秒內第二句應被擋")
+	}
+}
