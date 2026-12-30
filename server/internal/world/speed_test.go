@@ -44,6 +44,48 @@ func TestClampSpeed(t *testing.T) {
 	}
 }
 
+// 戰鬥速度上限 10（256 加速器，Leung 2026-12-30），移動維持上限 3。
+func TestBattleSpeedUpTo10WalkMax3(t *testing.T) {
+	for _, v := range []float64{0.5, 3, 5, 10} {
+		if _, ok := clampBattleSpeed(v); !ok {
+			t.Fatalf("battle %v 應合法", v)
+		}
+	}
+	for _, v := range []float64{0.49, 10.01, math.NaN()} {
+		if _, ok := clampBattleSpeed(v); ok {
+			t.Fatalf("battle %v 應拒絕", v)
+		}
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m := NewSpeedManager(nil, log, 1.5, 1.5)
+	w := bareWorld()
+	m.Register(1, "線", w)
+	fc := &fakeClient{}
+	w.players[1] = &entity{id: 1, client: fc}
+	if _, err := m.Set(1, "battle", 10); err != nil {
+		t.Fatalf("battle 10 應接受：%v", err)
+	}
+	w.drain()
+	if w.Rules.BattleSpeed != 10 || w.battleSpeedPct() != 1000 {
+		t.Fatalf("battle 應 10x/1000%%：%v/%d", w.Rules.BattleSpeed, w.battleSpeedPct())
+	}
+	if su, ok := find[*proto.SpeedUpdate](fc.take()); !ok || su.BattleSpeed != 1000 {
+		t.Fatalf("應廣播 SpeedUpdate battle1000：%+v", su)
+	}
+	if _, err := m.Set(1, "battle", 10.01); err == nil {
+		t.Fatal("battle >10 應拒絕")
+	}
+	if _, err := m.Set(1, "walk", 3.01); err == nil {
+		t.Fatal("walk >3 應拒絕")
+	}
+	if _, err := m.Set(1, "both", 5); err == nil {
+		t.Fatal("both >3 應拒絕（受移動上限約束）")
+	}
+	if w.Rules.WalkSpeed != 1.5 || w.Rules.BattleSpeed != 10 {
+		t.Fatalf("拒絕後唔應改狀態：walk %v battle %v", w.Rules.WalkSpeed, w.Rules.BattleSpeed)
+	}
+}
+
 func TestSpeedManagerPerLineIsolationAndBroadcast(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := NewSpeedManager(nil, log, 1.5, 1.5)
