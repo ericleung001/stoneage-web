@@ -26,6 +26,9 @@ type Config struct {
 	DB       string      `yaml:"db"`      // SQLite 数据库文件
 	Assets   string      `yaml:"assets"`  // 导出的网页资源（tools/asset-export 生成）
 	Client   string      `yaml:"client"`  // 客户端页面（含 index.html 与 dist/）
+	// AnnounceFile 是登入公告外置檔（/announce.json）：每次請求即時讀，改檔唔使重啟/rebuild。
+	// 預設 announce.json（config 目錄，即 repo 根目錄，唔喺 client/dist 入面，部署覆寫 dist 唔會冚走）
+	AnnounceFile string `yaml:"announceFile"`
 	Origins  []string    `yaml:"origins"` // 额外允许的页面来源（默认只允许同源）
 	GMs      []string    `yaml:"gms"`     // GM 的账号名（可以多个）：有 GM 指令选单、能用 GM 指令
 	Groups   []LineGroup `yaml:"groups"`  // 大区与线路
@@ -351,7 +354,7 @@ func (c ArenaConfig) world() (world.ArenaConfig, error) {
 }
 
 func defaultConfig() Config {
-	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client",
+	return Config{Addr: "127.0.0.1:8800", Data: "gamedata", DB: "bin/saserver.db", Assets: "assets", Client: "client", AnnounceFile: "announce.json",
 		Groups: []LineGroup{{Name: "石器时代", Lines: []string{"一线", "二线", "三线"}}},
 		Log:    "info", MaxChars: 2, AllowRegistration: true, Rules: rulesConfig(world.DefaultRules()),
 		Events: EventsConfig{Timezone: "Asia/Hong_Kong"}, WorldBoss: bossConfig(world.DefaultBossConfig()), PvpArena: arenaConfig(world.DefaultArenaConfig())}
@@ -498,7 +501,7 @@ func loadConfig() (Config, string, error) {
 		}
 	}
 	base := filepath.Dir(path)
-	for _, p := range []*string{&cfg.Data, &cfg.DB, &cfg.Assets, &cfg.Client, &cfg.TLSCert, &cfg.TLSKey, &cfg.BackupDir} {
+	for _, p := range []*string{&cfg.Data, &cfg.DB, &cfg.Assets, &cfg.Client, &cfg.AnnounceFile, &cfg.TLSCert, &cfg.TLSKey, &cfg.BackupDir} {
 		if *p != "" && !filepath.IsAbs(*p) {
 			*p = filepath.Join(base, *p)
 		}

@@ -6,6 +6,7 @@ data: gamedata            # 原版服务端数据（map/、npc/、item/、battle
 db: bin/saserver.db       # SQLite 数据库（账号、角色、家族……），第一次启动时建立
 assets: assets            # 从原客户端导出的资源（tools/asset-export）
 client: client            # 客户端页面（index.html 与 node client/build.mjs 产生的 dist/）
+announceFile: announce.json # 登入公告外置檔（/announce.json 即時讀）：改檔唔使重啟/rebuild，玩家重新整理登入頁即見新版。規則：每次遊戲更新或活動都要同步更新呢個公告檔
 origins: []               # 额外允许连 WebSocket 的页面来源，例如 [https://example.com]；默认只允许同源
 gms: []                   # GM 的账号名（登录用的账号，可以多个，例如 [admin, tester1]）：系统窗口多一个"GM 指令"选单，别人看不到也用不了
 
