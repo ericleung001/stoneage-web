@@ -321,7 +321,7 @@ func TestLevelSpotsVerified(t *testing.T) {
 			t.Errorf("%s 座標 %d,%d 可達範圍只有 %d 格，疑似封死區域", s.Name, s.X, s.Y, len(seen))
 		}
 	}
-	if RecommendedSpot(1, 0) != 0 || RecommendedSpot(58, 0) != 2 || RecommendedSpot(120, 0) != 5 || RecommendedSpot(140, 1) != 5 {
+	if RecommendedSpot(1, 0) != 0 || RecommendedSpot(12, 0) != 1 || RecommendedSpot(58, 0) != 6 || RecommendedSpot(120, 0) != 9 || RecommendedSpot(140, 1) != 9 {
 		t.Error("推薦地點按等級不對")
 	}
 }
@@ -342,7 +342,7 @@ func TestLevelSpotTeleport(t *testing.T) {
 	w.Chat(int(c.ID), "near", "/levelspot", 0, 3)
 	w.Do(func() {
 		e := w.players[int(c.ID)]
-		spot := LevelSpots[2]
+		spot := LevelSpots[RecommendedSpot(58, 0)]
 		if e.floor != spot.Floor || e.x != spot.X || e.y != spot.Y {
 			t.Errorf("58級應傳送去五兄弟山寨：floor=%d %d,%d", e.floor, e.x, e.y)
 		}
@@ -355,7 +355,7 @@ func TestLevelSpotTeleport(t *testing.T) {
 	// 冷卻中再傳送唔郁
 	w.Chat(int(c.ID), "near", "/levelspot 1", 0, 3)
 	w.Do(func() {
-		if w.players[int(c.ID)].floor != LevelSpots[2].Floor {
+		if w.players[int(c.ID)].floor != LevelSpots[RecommendedSpot(58, 0)].Floor {
 			t.Error("冷卻中唔應傳送")
 		}
 		w.players[int(c.ID)].levelSpotAt = w.now() // 過冷卻
@@ -364,7 +364,7 @@ func TestLevelSpotTeleport(t *testing.T) {
 	w.Chat(int(c.ID), "near", "/levelspot 1", 0, 3)
 	w.Do(func() {
 		e := w.players[int(c.ID)]
-		if e.floor != LevelSpots[2].Floor {
+		if e.floor != LevelSpots[RecommendedSpot(58, 0)].Floor {
 			t.Error("戰鬥中唔應傳送")
 		}
 		e.fight = nil

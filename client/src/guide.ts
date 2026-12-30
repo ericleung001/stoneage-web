@@ -15,11 +15,15 @@ export interface GuideSection { id: string; title: string; lines: string[]; }
 /** 練級推薦地點（與服務端 levelspot.go 同表；傳送由服務端驗證座標/冷卻/狀態） */
 export interface LevelSpot { min: number; max: number; name: string; enemy: string; note: string; }
 export const LEVEL_SPOTS: LevelSpot[] = [
-  { min: 1, max: 25, name: "新手试练洞窟地下一楼", enemy: "3-10", note: "先熟悉戰鬥與自動戰鬥，之後往阿布的洞窟推進。" },
-  { min: 25, max: 45, name: "吉鲁的海底通路", enemy: "35-38", note: "怪物密集，帶回復道具與陪練。" },
-  { min: 45, max: 60, name: "五兄弟的山寨地下3楼", enemy: "54-56", note: "山寨練功升級穩定，雙陪練更安全。" },
-  { min: 60, max: 80, name: "阿斯玛鲁矿山6楼", enemy: "60-63", note: "礦山深處經驗好，注意補血設定。" },
-  { min: 80, max: 100, name: "漆黑的洞窟 地下1楼", enemy: "87", note: "往深層敵人更強，量力而行。" },
+  { min: 1, max: 7, name: "萨伊那斯", enemy: "1-3", note: "村外草原先熟悉戰鬥，召喚陪練、著齊新手裝再打。" },
+  { min: 8, max: 14, name: "森林洞窟１楼", enemy: "10-13", note: "每場最多3隻，雙陪練助戰下穩陣升級。" },
+  { min: 15, max: 21, name: "卡鲁它那的洞窟２楼", enemy: "15-22", note: "敵人同你差唔多級，記得帶回復道具。" },
+  { min: 22, max: 28, name: "盗贼的洞窟地下１楼", enemy: "25-28", note: "逐段推進，血回滿先再遇敵。" },
+  { min: 29, max: 38, name: "吉鲁的海底通路", enemy: "35-38", note: "怪物密集，帶回復道具與陪練。" },
+  { min: 39, max: 47, name: "没落的矿坑１楼", enemy: "40-42", note: "每場敵人少，適合穩陣衝級。" },
+  { min: 48, max: 59, name: "五兄弟的山寨地下3楼", enemy: "52-56", note: "山寨練功升級穩定，雙陪練更安全。" },
+  { min: 60, max: 79, name: "阿斯玛鲁矿山6楼", enemy: "60-63", note: "礦山深處經驗好，注意補血設定。" },
+  { min: 80, max: 99, name: "漆黑的洞窟 地下1楼", enemy: "87", note: "往深層敵人更強，量力而行。" },
   { min: 100, max: 120, name: "斯洛克洞窟第六层", enemy: "101-110", note: "衝120級準備轉生前置。" },
 ];
 
@@ -57,6 +61,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       "捉宠小提示：捉宠前先把敌人打到残血、让它睡着再捉，成功率会高很多；满血直接捉很难成功，稀有宠更要先催眠。",
       "抓到的宠物忠诚度最多 60；忠诚太低会不听话（乱打、乱用技能、逃走），靠一起战斗与升级慢慢养回来。",
       "宠物窗口（Ctrl+P）：宠物栏 5 格，状态钮轮换休息 → 待命（最多 4 只）→ 出战（1 只）；战斗中按「换宠物」叫出待命的，新宠物下一回合才行动。",
+      "出战宠物打完一场、逃走或被击飞后仍保留出战设定，下一场自动入场，不用每场重新换；想换另一只才到宠物窗口改。",
       "宠物店可以买宠物、寄放（50 + 等级×4 石币）与领回；寄放的宠物不占宠物栏。",
       "跟玩家交换宠物：面向对方按「交易」钮，窗口里选宠物放上去，两边都锁定并按确定才完成交换；也可以摆摊标价卖宠物。",
       "改名只有捕获这只宠物的人能改；丢出就是放生，丢在地上的宠物只有丢的人能捡回，30 秒后消失。",
@@ -252,17 +257,16 @@ export class GuideWindow {
     ui.text(X + 168, cy, "新手包有陪練公仔，點擊召喚金牌陪練組隊助戰（最多2名）。", FONT.WHITE); cy += 28;
     LEVEL_SPOTS.forEach((spot, i) => {
       const on = i === rec;
-      if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 34, "rgba(200,140,40,0.35)", true);
+      if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 22, "rgba(200,140,40,0.35)", true);
       ui.text(X + 168, cy, `${spot.min}-${spot.max}級${on ? "【推薦】" : ""} ${spot.name}（敵人約${spot.enemy}級）`,
         on ? FONT.YELLOW : FONT.WHITE);
       if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-spot${i}`)) {
         this.sendCmd(`/levelspot ${i + 1}`);
         this.open = false;
       }
-      cy += 20;
-      ui.text(X + 184, cy, spot.note, FONT.GRAY); cy += 22;
+      cy += 26;
     });
-    cy += 4;
+    ui.text(X + 168, cy, LEVEL_SPOTS[rec].note, FONT.GRAY); cy += 24;
     if (ui.text(X + 168, cy, `【立即傳送：${LEVEL_SPOTS[rec].name}】`, FONT.YELLOW, "guide-spot-rec")) {
       this.sendCmd("/levelspot");
       this.open = false;

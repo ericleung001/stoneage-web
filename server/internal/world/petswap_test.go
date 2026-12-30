@@ -93,3 +93,38 @@ func TestPetSwap(t *testing.T) {
 	w.BattleCommand(id, "guard", -1, -1)
 	turn()
 }
+
+// 回歸（2026-12-30 玩家米仔打手回饋「每場打完都自己換咗寵落場」）：
+// 出戰寵逃走（忠誠太低）/怯戰/被擊飛後，舊版清走出戰設定，下一場要人手再換寵；
+// 而家保留設定，下一場同一隻自動入場。手動收回（PetIn）仍然清設定。
+func TestBattlePetKeptAfterLeaveFleeFlight(t *testing.T) {
+	w, db, g := setup(t)
+	ene := petEnemy(t, g, 1)
+	c, _ := petOwner(t, w, db, "keeper", 20, 100)
+	id := int(c.ID)
+	a := givePet(t, w, id, ene, 10)
+	w.PetState(id, a, "battle")
+	w.Do(func() {
+		e := w.players[id]
+		en := enemyFighter(w, ene, 1, battle.EnemySlot(0))
+		en.HP, en.MaxHP, en.Tactics = 9999, 9999, "gu:1"
+		w.startBattleWith(e, []*battle.Fighter{en}, nil, nil)
+	})
+	for _, kind := range []battle.Kind{battle.Leave, battle.Flee} {
+		w.Do(func() {
+			e := w.players[id]
+			w.afterTurn(e, []battle.Event{{Kind: kind, Actor: 5}})
+			if e.pets.Battle != a {
+				t.Errorf("%s 後應保留出戰設定 %d，得到 %d", kind, a, e.pets.Battle)
+			}
+		})
+	}
+	w.Do(func() {
+		e := w.players[id]
+		victim := e.fight.b.F[5]
+		w.afterTurn(e, []battle.Event{{Kind: battle.Attack, Actor: 10, FlightVictim: victim}})
+		if e.pets.Battle != a {
+			t.Errorf("被擊飛後應保留出戰設定 %d，得到 %d", a, e.pets.Battle)
+		}
+	})
+}
