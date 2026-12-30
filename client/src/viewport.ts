@@ -95,6 +95,13 @@ export function loginLayout(viewW: number) {
   return { wide: false, leftX: (viewW - leftW) / 2, leftW, panelX: 24, panelW: viewW - 48, panelY: 420, panelH: 156 };
 }
 
+/** 註冊/找回密碼對話框矩形（384×240）：闊屏放左欄同右邊公告並排，唔重疊；窄屏置中 */
+export function loginDialogRect(viewW: number) {
+  const w = 384, h = 240, L = loginLayout(viewW);
+  const x = L.wide ? Math.max(24, (L.panelX - w) / 2) : (viewW - w) / 2;
+  return { x, y: 150, w, h };
+}
+
 /**
  * 原版 640×480 背景圖喺 800×600 舞台嘅原生置中矩形（唔放大）：
  * 選角/創角啲文字座標係 640 座標 + OFFSET_640(80,60)，背景圖入面燒咗嘅

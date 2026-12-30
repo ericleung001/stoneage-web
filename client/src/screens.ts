@@ -11,7 +11,7 @@ import type { Connection } from "./net.ts";
 import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
-import { DISCORD_INVITE_URL, VIEW_W, loginLayout, loginTopBarRect, type ViewportMode } from "./viewport.ts";
+import { DISCORD_INVITE_URL, VIEW_W, loginDialogRect, loginLayout, loginTopBarRect, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
 import { loadAnnounceData, parseAnnounce } from "./announce.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
@@ -335,7 +335,7 @@ export class LoginScreen implements Screen {
   }
 
   // ---------------- 注册 / 找回密码对话框 ----------------
-  private static readonly DLG_X = 208; private static readonly DLG_Y = 150; // 6×5 格的窗口（384×240）
+  // 6×5 格窗口（384×240）；位置跟 loginDialogRect：闊屏左欄同公告並排，窄屏置中
   private static readonly ROWS: Record<"register" | "reset", { label: string; password: boolean; max: number }[]> = {
     register: [{ label: "账　　号", password: false, max: 16 }, { label: "密　　码", password: true, max: 64 },
       { label: "确认密码", password: true, max: 64 }, { label: "安 全 码", password: true, max: 32 }],
@@ -347,8 +347,8 @@ export class LoginScreen implements Screen {
     this.closeDialog();
     this.dialog = kind;
     this.id.el.style.display = "none"; this.pass.el.style.display = "none"; // 登录页的输入框先藏起来
-    const x = LoginScreen.DLG_X, y = LoginScreen.DLG_Y;
-    this.fields = LoginScreen.ROWS[kind].map((r, i) => new InputBox(this.app.canvas, x + 120, y + 66 + i * 32, 200, 16, { password: r.password, maxLength: r.max }));
+    const { x, y } = loginDialogRect(VIEW_W);
+    this.fields = LoginScreen.ROWS[kind].map((r, i) => new InputBox(this.app.canvas, x + 120, y + 66 + i * 32, 200, 16, { password: r.password, maxLength: r.max, anchored: true }));
     this.fields[0].value = this.id.value.trim();
     this.fields.forEach((box, i) => box.el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); if (i + 1 < this.fields.length) this.fields[i + 1].focus(); else this.submitDialog(); }
@@ -373,10 +373,17 @@ export class LoginScreen implements Screen {
   }
 
   private dialogFrame() {
-    const ui = this.app.ui, kind = this.dialog!, x = LoginScreen.DLG_X, y = LoginScreen.DLG_Y;
+    const ui = this.app.ui, kind = this.dialog!;
+    const { x, y } = loginDialogRect(VIEW_W);
     ui.withOrigin(0, () => ui.hitBox(0, 0, VIEW_W, 600, "dlg-block", false)); // 擋住後面登入頁點擊（成個視口）
     ui.withOrigin(0, () => ui.box(0, 0, VIEW_W, 600, "rgba(0,0,0,0.45)", true));
     if (this.msgOpen) return; // 提示窗（main.ts 的 modal）画在最上面，这时对话框不画
+    this.fields.forEach((f, i) => f.setRect(x + 120, y + 66 + i * 32, 200, 16)); // resize 跟住左欄/置中
+    ui.withOrigin(0, () => this.dialogBody(kind, x, y));
+  }
+
+  private dialogBody(kind: "register" | "reset", x: number, y: number) {
+    const ui = this.app.ui;
     ui.window(x, y, 6, 5, "login-dlg");
     ui.box(x + 22, y + 10, x + 362, y + 230, "rgba(0,0,0,0.55)", true);
     const title = kind === "register" ? "注册新账号" : "找回密码";
@@ -388,7 +395,7 @@ export class LoginScreen implements Screen {
       if (ui.hitBox(x + 116, ry - 2, x + 324, ry + 18, `dlg-f${i}`, false) && ui.clicked(`dlg-f${i}`)) this.fields[i].focus();
     });
     const hint = kind === "register" ? "密码 8–64 位；安全码 4–32 位，找回密码时要用，请记好。" : "安全码连错几次会暂时锁住。";
-    ui.text(x + 24, y + 196, hint, FONT.GRAY);
+    ui.text(x + 24, y + 196, hint, FONT.GRAY, undefined, 12); // 細字先入得晒 384 闊窗口
     const okLabel = kind === "register" ? "注　册" : "重　设";
     if (ui.textButton(x + 110, y + 214, okLabel, FONT.YELLOW, "dlg-ok")) this.submitDialog();
     if (ui.textButton(x + 230, y + 214, "取　消", FONT.AQUA, "dlg-cancel")) this.closeDialog();

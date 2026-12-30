@@ -145,3 +145,22 @@ test("登入頁 Discord 按鈕：右上角語言列左邊，800/1067/1280 唔出
     assert.ok(R.discordH >= 26 && R.discordW >= 140, "手機㩒得到");
   }
 });
+
+import { loginDialogRect } from "../src/viewport.ts";
+test("註冊/找回對話框：800/1067/1280 唔疊公告唔出界，輸入框同按鈕入框內", () => {
+  for (const viewW of [800, 1067, 1280]) {
+    const D = loginDialogRect(viewW), L = loginLayout(viewW);
+    assert.ok(D.x >= 0 && D.x + D.w <= viewW && D.y >= 0 && D.y + D.h <= 600, `${viewW} 對話框出界`);
+    if (L.wide) assert.ok(D.x + D.w < L.panelX, `${viewW} 對話框疊公告面板`);
+    // 輸入框（x+120..x+320）同按鈕行（y+214）全部喺框內
+    assert.ok(D.x + 320 <= D.x + D.w && D.y + 214 + 16 <= D.y + D.h);
+    const R = loginTopBarRect(viewW, 190);
+    assert.ok(D.y > R.barY + R.barH, `${viewW} 對話框疊 Discord/語言頂欄`);
+  }
+  // 手機橫屏邏輯闊同樣並排唔重疊
+  for (const [w, h] of [[844, 390], [932, 430]] as const) {
+    const logicalW = stageRectFor(w, h, { top: 0, right: 47, bottom: 21, left: 47 }, 0, 0, "wide").logicalW;
+    const D = loginDialogRect(logicalW), L = loginLayout(logicalW);
+    assert.ok(D.x + D.w < L.panelX, `${w}x${h} 對話框疊公告`);
+  }
+});
