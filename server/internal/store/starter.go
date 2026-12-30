@@ -41,3 +41,62 @@ func (s *sqliteStore) ClaimStarterPack(ctx context.Context, accountID, charID in
 	n, err := res.RowsAffected()
 	return n > 0, err
 }
+
+func (s *sqliteStore) ensureStarterRideBooksTable(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS starter_ride_books_claims (
+		char_id INTEGER PRIMARY KEY REFERENCES characters(id),
+		account_id INTEGER NOT NULL DEFAULT 0,
+		claimed_at INTEGER NOT NULL)`)
+	return err
+}
+
+func (s *sqliteStore) StarterRideBooksClaimed(ctx context.Context, charID int64) (bool, error) {
+	if err := s.ensureStarterRideBooksTable(ctx); err != nil {
+		return false, err
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM starter_ride_books_claims WHERE char_id = ?`, charID).Scan(&n)
+	return n > 0, err
+}
+
+func (s *sqliteStore) ClaimStarterRideBooks(ctx context.Context, accountID, charID int64) (bool, error) {
+	if err := s.ensureStarterRideBooksTable(ctx); err != nil {
+		return false, err
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO starter_ride_books_claims(char_id, account_id, claimed_at) VALUES(?,?,?)`, charID, accountID, time.Now().Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ClaimStarterPackWithRideBooks 新角色一次過原子登記新手包+騎乘書，防崩潰/多線重派。
+func (s *sqliteStore) ClaimStarterPackWithRideBooks(ctx context.Context, accountID, charID int64) (bool, error) {
+	if err := s.ensureStarterTable(ctx); err != nil {
+		return false, err
+	}
+	if err := s.ensureStarterRideBooksTable(ctx); err != nil {
+		return false, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	now := time.Now().Unix()
+	for _, table := range []string{"starter_pack_claims", "starter_ride_books_claims"} {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO `+table+`(char_id, account_id, claimed_at) VALUES(?,?,?)`, charID, accountID, now)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, err
+		}
+		if n == 0 {
+			return false, nil
+		}
+	}
+	return true, tx.Commit()
+}

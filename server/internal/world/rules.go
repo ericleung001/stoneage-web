@@ -68,6 +68,7 @@ type StarterConfig struct {
 	Enabled      bool         // 關掉就不再派新手包（已領的不收回，公仔照樣可用）
 	Gold         int          // 新手包石幣
 	Items        []RewardItem // 新手包道具（陪練公仔另外必派，不用寫在這裡）
+	RideBooks    []RewardItem // 常用騎乘書：新手包內派；已領新手包的舊角色另用台賬補派一次
 	DollMax      int          // 同時最多幾名陪練（1..2，預設 2）
 	DollLevelCap int          // 陪練等級上限（跟主人等級，預設 100；主人超過都停喺上限）
 	DollTransCap int          // 陪練轉生上限（跟主人轉生，預設 0；即最多 0轉100級）
@@ -86,6 +87,17 @@ func DefaultStarterConfig() StarterConfig {
 			{ID: 1510, Count: 5},  // 氣力回復藥（氣 20）
 			{ID: 1236, Count: 10}, // 帶骨的肉（體 65）
 			{ID: 1345, Count: 1},  // 記憶的羽毛（傳送回薩姆吉爾村）
+		},
+		// 前期常見、非莊園威望坐騎（item*.txt 的 RIDE_PET 參數已核對）。
+		RideBooks: []RewardItem{
+			{ID: 26004, Count: 1}, // 拉奇魯哥騎乘書 RIDE_PET3
+			{ID: 26008, Count: 1}, // 朵拉比斯騎乘書 RIDE_PET2
+			{ID: 26003, Count: 1}, // 瑪恩摩洛斯騎乘書 RIDE_PET1
+			{ID: 26005, Count: 1}, // 卡達魯卡斯騎乘書 RIDE_PET5
+			{ID: 26006, Count: 1}, // 藍人龍騎乘書 RIDE_PET4
+			{ID: 26007, Count: 1}, // 卡卡金寶騎乘書 RIDE_PET6
+			{ID: 26010, Count: 1}, // 姆伊騎乘書 RIDE_PET20
+			{ID: 26013, Count: 1}, // 奇寶騎乘書 RIDE_PET24
 		}}
 }
 
