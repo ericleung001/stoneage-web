@@ -118,7 +118,11 @@ func (e *entity) hidden() bool { return e.npc != nil && e.sprite == timeManHidde
 
 func (e *entity) info() proto.ObjInfo {
 	m := e.mark() // 头上的队长 / 战斗记号（CHAR_sendCharaAtWalk 补送的 CA）
-	return proto.ObjInfo{ID: e.id, Kind: e.kind, Name: e.name, Sprite: e.sprite, X: e.x, Y: e.y, Dir: e.dir, Level: e.level, Mind: e.mind,
+	level := e.level // 地上寵物 / 世界 Boss 等非玩家實體
+	if e.kind == "player" {
+		level = e.char.Level // 真人同陪練（合成角色）都帶真等級，唔好顯示 Lv0
+	}
+	return proto.ObjInfo{ID: e.id, Kind: e.kind, Name: e.name, Sprite: e.sprite, X: e.x, Y: e.y, Dir: e.dir, Level: level, Mind: e.mind,
 		Leader: m.Leader, Battle: m.Battle, Help: m.Help, Action: e.act - 1, Family: e.fm.Name, Trade: m.Trade, Vendor: m.Vendor}
 }
 
@@ -1253,6 +1257,16 @@ func (w *World) announce(e *entity) {
 	for _, o := range w.floors[e.floor] {
 		if o != e && o.client != nil && near(o, e) && !o.visible[e.id] {
 			o.visible[e.id] = true
+			o.client.Send(&proto.ObjAppear{Objs: []proto.ObjInfo{e.info()}})
+		}
+	}
+}
+
+// refreshObjInfo 把 e 嘅最新 ObjInfo（例如升級後等級）即刻送俾睇到佢嘅附近玩家，
+// 唔使等佢走出視野再返嚟先更新滑鼠提示。
+func (w *World) refreshObjInfo(e *entity) {
+	for _, o := range w.floors[e.floor] {
+		if o != e && o.client != nil && o.visible[e.id] {
 			o.client.Send(&proto.ObjAppear{Objs: []proto.ObjInfo{e.info()}})
 		}
 	}

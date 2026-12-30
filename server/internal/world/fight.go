@@ -887,6 +887,13 @@ func (w *World) gainExp(e *entity, exp int) int {
 	}
 	c.Points += ups * w.Rules.LevelUpPoints
 	c.Charm = min(100, c.Charm+ups*CharmPerLevel)
+	if ups > 0 {
+		w.refreshObjInfo(e) // 附近玩家滑鼠提示即刻見新等級
+		for _, comp := range w.companionsOf(e) {
+			w.syncCompanion(comp)
+			w.refreshObjInfo(comp)
+		}
+	}
 	if fame > 0 {
 		w.earnFame(e, fame)
 	}

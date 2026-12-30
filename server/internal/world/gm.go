@@ -514,6 +514,7 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		}
 		c.Level = n
 		c.Exp = 0 // 经验按级累计，改成这一级的起点
+		w.refreshObjInfo(e)
 		changed()
 		reply("等级设为 %d", n)
 	case "/exp":
