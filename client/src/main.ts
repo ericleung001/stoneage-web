@@ -21,6 +21,7 @@ import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
 import { AiMemory } from "./aismart.ts";
+import { chatLayout, chatLineY } from "./chatlayout.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CGmGiftList, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
 
 const params = new URLSearchParams(location.search);
@@ -786,7 +787,8 @@ class FieldScreen implements Screen {
 
   /** 打开画面下方的聊天输入行，text 是预先填进去的字（密语的 "/tell 名字 "） */
   private openChatInput(text = "") {
-    this.input = new InputBox(canvas, 70, 530, 600, 16, { maxLength: 120, anchored: true }); // 貼左邊，唔跟 800 置中偏移
+    const cl = chatLayout(VIEW_W, true);
+    this.input = new InputBox(canvas, cl.input[0], cl.input[1], cl.input[2], cl.input[3], { maxLength: 120, anchored: true, solid: true }); // 貼左邊實底，唔跟 800 置中偏移
     this.input.el.style.color = FONT_PAL[settings.chatColor];
     if (text) this.input.el.value = text;
     let histNo = -1; // chat.cpp：↑↓ 翻输入历史（64 条），↓ 到底清空
@@ -1040,7 +1042,8 @@ class FieldScreen implements Screen {
     }
     // 聊天栏：左下角最近几行（行数在系统 → 聊天设定里调）
     const end = chatLog.length - chatScroll, lines = settings.chatLines > 0 && !this.chatWnd ? chatLog.slice(Math.max(0, end - settings.chatLines), end) : []; // 完整记录开着时不画（会叠在一起）
-    lines.forEach((l, i) => ui.textRaw(8, 548 - (lines.length - i) * 17, l.text, l.color)); // 入 log 時已轉換/玩家原文，唔好再轉
+    const cl = chatLayout(VIEW_W, !!this.input); // 輸入開着時記錄上移，最新行唔俾輸入框遮（chatlayout.ts）
+    lines.forEach((l, i) => ui.textRaw(8, chatLineY(cl, i, lines.length), l.text, l.color)); // 入 log 時已轉換/玩家原文，唔好再轉
     // 完整的聊天记录（额外新功能）：翻页钮上面的钮打开，列出最近 200 行
     if (chatLog.length > 0 && !this.chatWnd && ui.textButton(rightX(22), 473, "◆", FONT.YELLOW, "chat-all")) { this.chatWnd = true; this.chatWndScroll = 0; }
     if (ui.hovered("chat-all")) ui.bottomLine = "打开完整的聊天记录（最近 200 行）。";
@@ -1054,10 +1057,10 @@ class FieldScreen implements Screen {
       if (ui.hovered("chat-reset")) ui.bottomLine = "聊天信息正常显示";
     }
     if (this.input) {
-      ui.box(4, 526, 680, 550, "rgba(0,0,0,0.55)", true); // 避開高清底欄（556 起）
+      ui.box(cl.inputBox[0], cl.inputBox[1], cl.inputBox[2], cl.inputBox[3], "rgba(0,0,0,0.92)", true); // 實底，避開高清底欄（556 起）
       // 频道：附近 → 队伍（组队时，CHAT_MODE）→ 家族（有家族时，TalkMode 3 的 /FM）→ 世界
       const inFamily = (familyStatus?.index ?? 0) > 0;
-      if (ui.textButton(8, 530, { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
+      if (ui.textButton(cl.channel[0], cl.channel[1], { near: "[附近]", party: "[队伍]", family: "[家族]", world: "[世界]", allserv: "[星球]" }[this.channel], FONT.YELLOW, "chan")) this.cycleChannel();
       if (this.channel === "party" && !partyActive() || this.channel === "family" && !inFamily) this.channel = "near";
     }
     // 右上角：楼层名与坐标（原版的小地图位置）

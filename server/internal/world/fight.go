@@ -333,7 +333,7 @@ func (w *World) armTurnTimer(room *battleRoom, events int) {
 		room.timer.Stop()
 	}
 	turn := room.turn
-	d := w.Rules.TurnTime + time.Duration(events)*1500*time.Millisecond + 5*time.Second
+	d := w.turnDelay(room, events)
 	room.timer = time.AfterFunc(d, func() {
 		w.Do(func() {
 			if room.turn != turn || len(room.members) == 0 {
@@ -347,6 +347,32 @@ func (w *World) armTurnTimer(room *battleRoom, events int) {
 			}
 		})
 	})
+}
+
+// needsHumanCommand：仲有真人（或其出戰寵物）未落指令要等。主人倒下、只剩陪練時 false。
+func (w *World) needsHumanCommand(room *battleRoom) bool {
+	for _, m := range room.members {
+		if m.companionOf != nil || m.fight == nil {
+			continue
+		}
+		ft := m.fight
+		if ft.b.F[ft.slot].Alive() && ft.cmd == nil {
+			return true
+		}
+		if pf := ft.b.F[ft.slot+5]; ft.pet >= 0 && pf.Alive() && ft.petCmd == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// turnDelay：要等真人指令就正常 30 秒；主人倒下只剩陪練自動續戰，播完動畫即結算，唔好卡 35 秒。
+func (w *World) turnDelay(room *battleRoom, events int) time.Duration {
+	anim := time.Duration(events) * 1500 * time.Millisecond
+	if w.needsHumanCommand(room) {
+		return w.Rules.TurnTime + anim + 5*time.Second
+	}
+	return anim + 2*time.Second
 }
 
 // BattleTimeLimit 是 BATTLE_TIME_LIMIT：一场战斗开打 60 分钟后，还没下指令的玩家被请出战斗。
@@ -503,6 +529,7 @@ func (w *World) tryResolve(room *battleRoom) {
 }
 
 func (w *World) resolveTurn(room *battleRoom) {
+	w.fillCompanionCommands(room) // 計時器/偷襲直接結算都要幫陪練落指令（主人倒下後冇指令觸發 tryResolve）
 	cmds := map[int]battle.Command{}
 	for _, m := range room.members {
 		ft := m.fight
