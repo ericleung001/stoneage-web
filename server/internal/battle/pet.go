@@ -33,18 +33,43 @@ const (
 	petSkillSearches    = 50 // PETSKILLSERCHTIME
 )
 
-// CaptureRate 是 BATTLE_CaptureCheck 的捕获机率（%）：
-// (10 − HP²/最大HP + 自己等级/2 − 对方等级/2 + 自己敏捷/15 − 对方敏捷/15 + 捕获难度 + 运气) × 魅力 / 50，
-// 对方睡着时 +15，最多 99。不是可捕获的敌人、或对方比自己高 5 级以上时为 0（不能捕获）。
-func CaptureRate(a, d *Fighter) float64 {
+// CaptureConfig 是捉寵調校（config rules.captureCharmFloor / captureRateMultiplier /
+// captureHPFloor，營運方自訂，唔係原版）：CharmFloor 係計捉寵時魅力下限（魅力跌穿都唔會
+// 變到近乎捉唔到）；RateMultiplier 係整體機率倍率（0 當 1）；HPFloor 係 HP 項
+// (10 − HP²/最大HP) 嘅下限，HPFloorSet 為假時唔設下限（原版滿血大 MaxHP 會變大負數）。
+// 零值 CaptureConfig{} 即原版公式。
+type CaptureConfig struct {
+	CharmFloor     int
+	RateMultiplier float64
+	HPFloor        float64
+	HPFloorSet     bool
+}
+
+// CaptureRate 是原版 BATTLE_CaptureCheck 的捕获机率（%），等同零值調校。
+func CaptureRate(a, d *Fighter) float64 { return CaptureRateWith(a, d, CaptureConfig{}) }
+
+// CaptureRateWith 同 CaptureRate，但套用捉寵調校 cfg：
+// (max(10 − HP²/最大HP, HPFloor) + 自己等级/2 − 对方等级/2 + 自己敏捷/15 − 对方敏捷/15
+// + 捕获难度 + 运气) × max(魅力, CharmFloor) / 50 × RateMultiplier，
+// 对方睡着时 +15（倍率之後加，同原版次序），最多 99。
+// 不是可捕获的敌人、或对方比自己高 5 级以上时为 0（不能捕获）；
+// 計出負數時回傳負數，capture() 以 per > 0 判定，即實際 0%（稀有寵保留難度）。
+func CaptureRateWith(a, d *Fighter, cfg CaptureConfig) float64 {
 	if !d.Enemy() || d.Seed == nil || !d.Seed.Capture || a.Level+5 < d.Level {
 		return 0
 	}
 	maxHP := float64(max(1, d.MaxHP))
 	hp := float64(d.HP)
-	per := (10 - hp*hp/maxHP) + (float64(a.Level)/2 - float64(d.Level)/2) +
+	hpTerm := 10 - hp*hp/maxHP
+	if cfg.HPFloorSet {
+		hpTerm = math.Max(hpTerm, cfg.HPFloor)
+	}
+	per := hpTerm + (float64(a.Level)/2 - float64(d.Level)/2) +
 		(float64(a.FixQuick)/15 - float64(d.FixQuick)/15) + float64(d.Seed.Get+a.Luck)
-	per = per * float64(a.Charm) / 50
+	per = per * float64(max(a.Charm, cfg.CharmFloor)) / 50
+	if cfg.RateMultiplier > 0 {
+		per *= cfg.RateMultiplier
+	}
 	if d.status[StSleep] > 0 {
 		per += 15
 	}
@@ -61,7 +86,7 @@ func (b *Battle) capture(f *Fighter, target int, ev *[]Event) {
 	}
 	ok := b.CanCapture == nil || b.CanCapture(f, t)
 	if ok {
-		per := CaptureRate(f, t)
+		per := CaptureRateWith(f, t, b.Capture)
 		if per > 0 {
 			per = math.Min(99, per+float64(f.CaptureUp)) // WORKMODCAPTURE（捕获之果等）
 		}

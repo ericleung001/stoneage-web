@@ -342,6 +342,8 @@ type Battle struct {
 	PvP bool
 	// CanCapture 是捕获前世界层的检查（BATTLE_CaptureItemCheck 的必要道具、宠物栏有空位），nil 为都可以
 	CanCapture func(a, d *Fighter) bool
+	// Capture 是捉寵調校（rules.capture*，pet.go CaptureConfig）；零值 = 原版公式
+	Capture CaptureConfig
 	// Surprised 是被偷袭的一方（第一回合不能行动），-1 为无（BATTLE_SurpriseCheck）
 	Surprised int
 	guardian  map[int]int // 被守护者位置 → 守护者位置（本回合）

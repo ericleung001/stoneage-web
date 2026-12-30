@@ -153,6 +153,10 @@ type RulesConfig struct {
 	Starter           StarterConfig  `yaml:"starter"`  // 新手包+陪練公仔（config_starter.go）
 	Teleport          TeleportConfig `yaml:"teleport"` // 傳送列表（config_teleport.go）
 	PetRank           PetRankConfig  `yaml:"petRank"`  // 寵物排行榜（config_petrank.go）
+	// 捉寵調校：魅力下限 / 機率倍率 / HP 項下限（預設 0 / 1 / -1e9 = 原版公式）
+	CaptureCharmFloor     int     `yaml:"captureCharmFloor"`
+	CaptureRateMultiplier float64 `yaml:"captureRateMultiplier"`
+	CaptureHPFloor        float64 `yaml:"captureHPFloor"`
 }
 
 // BossConfig 是 config.yaml 的 worldBoss，對應 world.BossConfig。沒寫的項目用 DefaultBossConfig 的值
@@ -207,7 +211,7 @@ func rulesConfig(r world.Rules) RulesConfig {
 		TurnTime: int(r.TurnTime / time.Second), LevelUpPoints: r.LevelUpPoints, GroundItem: int(r.GroundItem / time.Second),
 		GroundPet: int(r.GroundPet / time.Second), GroundGold: int(r.GroundGold / time.Second), FamilyFee: r.FamilyFee,
 		NoEscape: r.NoEscapeFloors, WorldTrans: r.WorldTrans, WorldLevel: r.WorldLevel, WorldFame: r.WorldFame, AllServTrans: r.AllServTrans, AllServLevel: r.AllServLevel, AllServFame: r.AllServFame, BusStep: int(r.BusStep / time.Millisecond), VendorTax: r.VendorTax, WalkSpeed: r.WalkSpeed, BattleSpeed: r.BattleSpeed, PetDeathLoss: r.PetDeathLoss, EnemyGuard: r.EnemyGuardRate,
-		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems, Rewards: rewardsConfig(r.Rewards), Starter: starterConfig(r.Starter), Teleport: teleportConfig(r.Teleport), PetRank: petRankConfig(r.PetRank)}
+		OfflineEnabled: r.OfflineEnabled, OfflineCapHours: r.OfflineCapHours, OfflineRate: r.OfflineRate, OfflineMinMinutes: r.OfflineMinMinutes, OfflineMaxItems: r.OfflineMaxItems, Rewards: rewardsConfig(r.Rewards), Starter: starterConfig(r.Starter), Teleport: teleportConfig(r.Teleport), PetRank: petRankConfig(r.PetRank), CaptureCharmFloor: r.CaptureCharmFloor, CaptureRateMultiplier: r.CaptureRateMultiplier, CaptureHPFloor: r.CaptureHPFloor}
 }
 
 // world 检查数值的范围，换成 world.Rules。
@@ -228,6 +232,12 @@ func (c RulesConfig) world() (world.Rules, error) {
 		return world.Rules{}, errors.New("rules.battleSpeed 要在 0.5..3")
 	case c.EnemyGuard < 0 || c.EnemyGuard > 1:
 		return world.Rules{}, errors.New("rules.enemyGuardRate 要在 0..1")
+	case c.CaptureCharmFloor < 0 || c.CaptureCharmFloor > 100:
+		return world.Rules{}, errors.New("rules.captureCharmFloor 要在 0..100")
+	case c.CaptureRateMultiplier < 0 || c.CaptureRateMultiplier > 10:
+		return world.Rules{}, errors.New("rules.captureRateMultiplier 要在 0..10（0 當 1 = 原版）")
+	case c.CaptureHPFloor < -1e9 || c.CaptureHPFloor > 10:
+		return world.Rules{}, errors.New("rules.captureHPFloor 要在 -1e9..10（-1e9 = 唔設下限，原版）")
 	case c.PetDeathLoss < 0 || c.PetDeathLoss > 10:
 		return world.Rules{}, errors.New("rules.petDeathLoss 要在 0..10")
 	case c.OfflineCapHours < 0 || c.OfflineCapHours > 72:
@@ -265,7 +275,7 @@ func (c RulesConfig) world() (world.Rules, error) {
 		TurnTime: sec(c.TurnTime), LevelUpPoints: c.LevelUpPoints, GroundItem: sec(c.GroundItem), GroundPet: sec(c.GroundPet),
 		GroundGold: sec(c.GroundGold), FamilyFee: c.FamilyFee,
 		NoEscapeFloors: c.NoEscape, WorldTrans: c.WorldTrans, WorldLevel: c.WorldLevel, WorldFame: c.WorldFame, AllServTrans: c.AllServTrans, AllServLevel: c.AllServLevel, AllServFame: c.AllServFame, BusStep: time.Duration(c.BusStep) * time.Millisecond, VendorTax: c.VendorTax, WalkSpeed: c.WalkSpeed, BattleSpeed: c.BattleSpeed, PetDeathLoss: c.PetDeathLoss, EnemyGuardRate: c.EnemyGuard,
-		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems, Rewards: rewards, Starter: starter, Teleport: teleport, PetRank: petRank}, nil
+		OfflineEnabled: c.OfflineEnabled, OfflineCapHours: c.OfflineCapHours, OfflineRate: c.OfflineRate, OfflineMinMinutes: c.OfflineMinMinutes, OfflineMaxItems: c.OfflineMaxItems, Rewards: rewards, Starter: starter, Teleport: teleport, PetRank: petRank, CaptureCharmFloor: c.CaptureCharmFloor, CaptureRateMultiplier: c.CaptureRateMultiplier, CaptureHPFloor: c.CaptureHPFloor}, nil
 
 }
 

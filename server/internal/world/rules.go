@@ -54,6 +54,12 @@ type Rules struct {
 	Teleport TeleportConfig
 	// PetRank 是寵物排行榜設定（petrank.go）：開關、總戰力/騎乘五抗、單項百分比
 	PetRank PetRankConfig
+	// 捉寵調校（battle.CaptureConfig，額外新功能）：CaptureCharmFloor 計捉寵時魅力下限、
+	// CaptureRateMultiplier 整體機率倍率（預設 1 = 原版）、CaptureHPFloor HP 項下限
+	// （預設 -1e9 即唔設下限 = 原版；VPS 用 40 / 1.5 / -15）
+	CaptureCharmFloor     int
+	CaptureRateMultiplier float64
+	CaptureHPFloor        float64
 }
 
 // StarterConfig 是新手包與陪練公仔（starter.go，額外新功能）。
@@ -105,7 +111,7 @@ func DefaultRules() Rules {
 		GroundItem: itemDeleteTime, GroundPet: petDeleteTime, GroundGold: goldDeleteTime, FamilyFee: fmFee,
 		NoEscapeFloors: []int{12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256},
 		WorldTrans:     5, WorldLevel: MaxLevel, WorldFame: 1, AllServTrans: 5, AllServLevel: MaxLevel, AllServFame: 1, BusStep: busLoopTime, WalkSpeed: DefaultSpeed, BattleSpeed: DefaultSpeed, EnemyGuardRate: 0.5,
-		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig(), Starter: DefaultStarterConfig(), Teleport: DefaultTeleportConfig(), PetRank: DefaultPetRankConfig()}
+		OfflineEnabled: true, OfflineCapHours: 8, OfflineRate: 0.5, OfflineMinMinutes: 10, OfflineMaxItems: 12, Rewards: DefaultRewardConfig(), Starter: DefaultStarterConfig(), Teleport: DefaultTeleportConfig(), PetRank: DefaultPetRankConfig(), CaptureRateMultiplier: 1, CaptureHPFloor: -1e9}
 }
 
 // scaleExp 乘上经验倍率（至少 1，打倒了就有经验）。战斗结算走 World.scaleExp（activity.go），

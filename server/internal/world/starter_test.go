@@ -324,7 +324,7 @@ func TestLevelSpotTeleport(t *testing.T) {
 			t.Error("冷卻中唔應傳送")
 		}
 		w.players[int(c.ID)].levelSpotAt = w.now() // 過冷卻
-		w.players[int(c.ID)].fight = &fight{}     // 戰鬥中
+		w.players[int(c.ID)].fight = &fight{}      // 戰鬥中
 	})
 	w.Chat(int(c.ID), "near", "/levelspot 1", 0, 3)
 	w.Do(func() {
@@ -401,4 +401,52 @@ func TestCompanionHealTurnNoPanic(t *testing.T) {
 	if w.Panics() != panics0 {
 		t.Errorf("陪練治療結算唔應 panic：panics %d -> %d", panics0, w.Panics())
 	}
+}
+
+// 回歸（2026-12-30 玩家大波連）：主人倒下、兩名陪練在場時戰鬥卡住。
+// 根因：主人死後冇指令觸發 tryResolve，計時器 resolveTurn 又唔幫陪練落指令。
+// 修法：resolveTurn 先填陪練指令；只剩陪練時 turnDelay 只等動畫，自動續戰至完場。
+func TestOwnerDeadCompanionsContinueBattle(t *testing.T) {
+	w, db, _ := setup(t)
+	w.Rules.Starter.Enabled = true
+	h := data.Hometowns[0]
+	c := newChar(t, db, "deadowner", h.Floor, h.X, h.Y)
+	cl := &fakeClient{}
+	w.Enter(c, cl)
+	w.Do(func() {
+		e := w.players[int(c.ID)]
+		e.char.Level = 36
+		w.useDoll(e)
+		w.useDoll(e)
+		comps := w.companionsOf(e)
+		if len(comps) != 2 {
+			t.Fatalf("應有兩名陪練：%d", len(comps))
+		}
+		b := battle.New(w.rnd)
+		room := &battleRoom{b: b, members: []*entity{e, comps[0], comps[1]}}
+		e.fight = &fight{room: room, b: b, slot: 0, pet: -1}
+		comps[0].fight = &fight{room: room, b: b, slot: 1, pet: -1}
+		comps[1].fight = &fight{room: room, b: b, slot: 2, pet: -1}
+		b.Add(&battle.Fighter{Slot: 0, Name: e.name, Level: 36, HP: 0, MaxHP: 200, Player: true}) // 主人已倒下
+		b.Add(&battle.Fighter{Slot: 1, Name: comps[0].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 500, Quick: 200, Player: true})
+		b.Add(&battle.Fighter{Slot: 2, Name: comps[1].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 500, Quick: 190, Player: true})
+		b.Add(&battle.Fighter{Slot: 10, Name: "敵", Level: 10, HP: 10, MaxHP: 80, Quick: 1})
+		if w.needsHumanCommand(room) {
+			t.Error("主人倒下只剩陪練，唔應再等真人指令")
+		}
+		if d := w.turnDelay(room, 2); d > 10*1000*1000*1000 {
+			t.Errorf("只剩陪練時延遲應只等動畫，唔應卡 35 秒：%v", d)
+		}
+		// 計時器路徑直接 resolveTurn（冇人落過指令）：陪練應自動攻擊並完場
+		w.resolveTurn(room)
+		if e.fight != nil {
+			t.Error("陪練打贏後戰鬥應結束，主人 fight 應清走")
+		}
+		if e.char.HP != 1 {
+			t.Errorf("主人倒下完場 HP 應回復 1：%d", e.char.HP)
+		}
+		if len(w.companionsOf(e)) != 2 {
+			t.Error("完場後陪練應仍在隊，可繼續跟隨/再召喚")
+		}
+	})
 }

@@ -391,7 +391,7 @@ export class InputBox {
   private rect: [number, number, number, number];
   private anchored: boolean; // true = 座標已係貼邊真座標（聊天輸入行）；false = 800 座標，跟 UI 置中偏移
 
-  constructor(canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number, opts: { password?: boolean; maxLength?: number; anchored?: boolean; placeholder?: string } = {}) {
+  constructor(canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number, opts: { password?: boolean; maxLength?: number; anchored?: boolean; placeholder?: string; solid?: boolean } = {}) {
     this.canvas = canvas;
     this.rect = [x, y, w, h];
     this.anchored = !!opts.anchored;
@@ -404,7 +404,7 @@ export class InputBox {
     el.spellcheck = false;
     if (opts.placeholder) el.placeholder = opts.placeholder;
     Object.assign(el.style, {
-      position: "absolute", background: "transparent", border: "0", outline: "none", padding: "0",
+      position: "absolute", background: opts.solid ? "rgba(0,0,0,0.92)" : "transparent", border: "0", outline: "none", padding: "0",
       color: FONT.WHITE, fontFamily: FONT_FAMILY, textShadow: "1px 1px 0 #000", caretColor: "#fff",
     });
     canvas.parentElement!.append(el);
