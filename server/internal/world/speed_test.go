@@ -198,3 +198,49 @@ func TestGmSpeedParsing(t *testing.T) {
 		t.Fatalf("亂輸入應回用法：%s", s)
 	}
 }
+
+// GM/admin 個人戰鬥速度最高 256（只限自己），隊友維持全服（最高 10）。
+func TestAdminPersonalBattleSpeed256(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m := NewSpeedManager(nil, log, 1.5, 1.5)
+	w := bareWorld()
+	m.Register(1, "線", w)
+	admin := &entity{id: 1, client: &fakeClient{}, gm: true, account: "admin"}
+	mate := &entity{id: 2, client: &fakeClient{}, account: "player1"}
+	w.players[1], w.players[2] = admin, mate
+
+	if !w.gmCommand(admin, "/bspeed 256") || admin.personalBSpeed != 256 {
+		t.Fatalf("admin /bspeed 256 應接受：%v", admin.personalBSpeed)
+	}
+	if got := w.battleSpeedPctFor(admin); got != 25600 {
+		t.Fatalf("admin 應 25600%%：%d", got)
+	}
+	if got := w.battleSpeedPctFor(mate); got != 150 {
+		t.Fatalf("隊友應維持全服 150%%：%d", got)
+	}
+	if w.Rules.BattleSpeed != 1.5 {
+		t.Fatalf("全服速度唔應被個人設定改：%v", w.Rules.BattleSpeed)
+	}
+	// 非 GM 即使直接叫 gmCommand 都拒絕，個人速度唔生效
+	w.gmCommand(mate, "/bspeed 256")
+	if mate.personalBSpeed != 0 || w.battleSpeedPctFor(mate) != 150 {
+		t.Fatal("非 GM 唔應有個人加速")
+	}
+	// 超過 256 拒絕，狀態不變
+	w.gmCommand(admin, "/bspeed 257")
+	if admin.personalBSpeed != 256 {
+		t.Fatal(">256 應拒絕")
+	}
+	// 持久化（manager 記憶體版）+ off 清除
+	if m.PersonalBattleSpeed("ADMIN") != 256 {
+		t.Fatal("個人速度應存入 manager")
+	}
+	w.gmCommand(admin, "/bspeed off")
+	if admin.personalBSpeed != 0 || m.PersonalBattleSpeed("admin") != 0 || w.battleSpeedPctFor(admin) != 150 {
+		t.Fatal("off 應跟返全服")
+	}
+	// 全服統一仍然最高 10
+	if _, err := m.Set(1, "battle", 256); err == nil {
+		t.Fatal("全服 battle 256 應拒絕")
+	}
+}

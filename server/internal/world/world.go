@@ -81,6 +81,7 @@ type entity struct {
 	warOut           bool         // 家族对战里倒下 / 逃跑过，等着被送出场（fmwar.go）
 	worldBoss        bool         // 世界 Boss 實體（worldboss.go）：點佢 / 走到佢身上開打
 	gm               bool         // 账号在 World.GMs 里（上线时定）
+	personalBSpeed   float64      // GM 個人戰鬥演出速度（0 = 跟全服；只限 GM，最高 256，speed.go）
 	account          string       // 登录账号名（GM 的 /setpw、/setsecret 用）
 	ip               string       // 来源 IP（GM /banip 用）
 	questDirty       bool         // 任务旗标改过、任务日志还没重送（quest.go）
@@ -375,6 +376,9 @@ func (w *World) Enter(c store.Character, cl Client) {
 		if a, ok := cl.(interface{ Account() string }); ok {
 			e.account = a.Account()
 			e.gm = w.GMs[strings.ToLower(e.account)]
+			if e.gm && w.speeds != nil {
+				e.personalBSpeed = w.speeds.PersonalBattleSpeed(e.account)
+			}
 			if until, err := w.db.MuteUntil(context.Background(), e.account); err == nil {
 				e.muteUntil = until // 持久禁言：重登也还在
 			} else {
@@ -564,6 +568,17 @@ func (w *World) battleSpeedPct() int {
 		return 100
 	}
 	return int(w.Rules.BattleSpeed*100 + 0.5)
+}
+
+// battleSpeedPctFor 係送俾某玩家嘅戰鬥演出速度百分比：GM 有個人設定（最高 256）就用個人，
+// 其他玩家一律全服統一速度（最高 10）。只影響演出，回合時限同結算唔變。
+func (w *World) battleSpeedPctFor(e *entity) int {
+	if e != nil && e.gm && e.personalBSpeed > 0 {
+		if v, ok := clampAdminBattleSpeed(e.personalBSpeed); ok {
+			return int(v*100 + 0.5)
+		}
+	}
+	return w.battleSpeedPct()
 }
 
 // clientStepMs 是客户端自己走一格要用的毫秒数（EnterFloor.step）：原版 260 ms 除以速度倍数。

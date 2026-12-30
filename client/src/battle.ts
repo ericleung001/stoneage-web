@@ -317,7 +317,7 @@ export class BattleScreen {
     let at = -1;
     this.queue.push((now) => {
       if (at < 0) at = now;
-      const t = Math.min(1, (now - at) / 600);
+      const t = Math.min(1, (now - at) / Math.max(FRAME, 600 / battleSpeed()));
       for (const a of added) {
         const off = (a.f.slot < 10 ? 300 : -300) * (1 - t);
         a.x = a.homeX + off; a.y = a.homeY + off;
@@ -335,7 +335,7 @@ export class BattleScreen {
     this.pvp = m.pvp;
     this.event = m.event;
     this.turnMs = m.turnTime;
-    speedMul = m.speed > 0 ? Math.max(0.5, Math.min(10, m.speed / 100)) : 1.5; // 戰鬥速度上限 10（256 加速器）
+    speedMul = m.speed > 0 ? Math.max(0.5, Math.min(256, m.speed / 100)) : 1.5; // 全服最高 10；GM 個人最高 256（服務端只送俾 GM）
     this.surprise = m.surprise;
     for (const f of m.fighters) {
       album.seen(f.sprite); // CheckBattleNewPet
@@ -410,7 +410,7 @@ export class BattleScreen {
     let started = false;
     return (now) => {
       if (!started) { started = true; this.startAt = now; }
-      const t = Math.min(1, (now - this.startAt) / 600);
+      const t = Math.min(1, (now - this.startAt) / Math.max(FRAME, 600 / battleSpeed()));
       for (const a of this.fighters.values()) {
         const off = (a.f.slot < 10 ? 300 : -300) * (1 - t);
         a.x = a.homeX + off; a.y = a.homeY + off;

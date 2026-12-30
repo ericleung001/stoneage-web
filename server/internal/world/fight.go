@@ -225,7 +225,7 @@ func (w *World) sendBattleStart(m *entity, field, surprise int) {
 	b := m.fight.b
 	msg := &proto.BattleStart{Field: field, MySlot: m.fight.slot, TurnTime: int(w.Rules.TurnTime / time.Millisecond), Surprise: surprise, Pvp: m.fight.room.pvp,
 		Event: m.fight.room.npc != nil, // eventEnemyFlag：NPC 开的战斗（客户端放头目的战斗音乐）
-		Speed: w.battleSpeedPct()}
+		Speed: w.battleSpeedPctFor(m)}
 	for _, f := range b.F {
 		if f != nil {
 			msg.Fighters = append(msg.Fighters, w.fighterInfo(m.fight.room, f))
