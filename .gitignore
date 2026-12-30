@@ -1,6 +1,14 @@
 # 编译与构建产物
 bin/*
 client/dist/
+# build 由 client/icons/*.b64 生成嘅 favicon 二進制
+client/favicon.ico
+client/favicon-16x16.png
+client/favicon-32x32.png
+client/favicon-48x48.png
+client/apple-touch-icon.png
+client/icon-192.png
+client/icon-512.png
 
 # 本机的设定
 config.local.yaml

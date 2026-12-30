@@ -197,7 +197,14 @@ func main() {
 	// 客户端页面与脚本要求每次校验（no-cache），改完代码刷新即生效；资源文件不变，交给浏览器缓存
 	clientFiles := gzipped(http.FileServer(noListing{http.Dir(cfg.Client)}))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
+		if ct, cc, ok := staticIconHeaders(r.URL.Path); ok {
+			// Favicon / PWA icon：內容由 build 生成、index 連結帶 ?v= 版本，容許瀏覽器快取；
+			// 無版本嘅 /favicon.ico（瀏覽器自動請求）快取短啲，換 icon 時唔使等太耐。
+			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Cache-Control", cc)
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		clientFiles.ServeHTTP(w, r)
 	}))
 
@@ -233,6 +240,21 @@ func main() {
 		log.Warn("停机前备份超时，先退出")
 	}
 	log.Info("已退出，在线角色位置已保存")
+}
+
+// staticIconHeaders 回 favicon / PWA icon 同 manifest 嘅 Content-Type 與 Cache-Control。
+// 其他 client 檔案唔入呢度，維持 no-cache 每次校验。
+func staticIconHeaders(path string) (contentType, cacheControl string, ok bool) {
+	switch path {
+	case "/favicon.ico":
+		return "image/x-icon", "public, max-age=86400", true
+	case "/favicon-16x16.png", "/favicon-32x32.png", "/favicon-48x48.png",
+		"/apple-touch-icon.png", "/icon-192.png", "/icon-512.png":
+		return "image/png", "public, max-age=604800, immutable", true
+	case "/manifest.webmanifest":
+		return "application/manifest+json", "public, max-age=86400", true
+	}
+	return "", "", false
 }
 
 // announceHandler 即時讀登入公告檔（唔快取內容）：管理員改檔後玩家重新整理登入頁即見新公告，

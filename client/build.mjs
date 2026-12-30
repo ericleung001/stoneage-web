@@ -28,3 +28,13 @@ build("main.ts");
 const htmlPath = join(dirname(fileURLToPath(import.meta.url)), "index.html");
 writeFileSync(htmlPath, readFileSync(htmlPath, "utf8").replace(/src="dist\/main\.js[^"]*"/, `src="dist/main.js?v=${version}"`));
 console.log(`已构建 ${seen.size} 个文件 → client/dist/：${[...seen].join(", ")}`);
+
+// Favicon / PWA icons：repo 只存 base64 文字源（client/icons/*.b64），build 時還原二進制到 client/ 根目錄，
+// 令 /favicon.ico、/apple-touch-icon.png 等由服務端靜態檔案直接 serve。
+const iconDir = join(dirname(fileURLToPath(import.meta.url)), "icons");
+const clientDir = dirname(fileURLToPath(import.meta.url));
+for (const name of ["favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "favicon-48x48.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"]) {
+  const b64 = readFileSync(join(iconDir, name + ".b64"), "utf8").replace(/\s+/g, "");
+  writeFileSync(join(clientDir, name), Buffer.from(b64, "base64"));
+}
+console.log("已生成 favicon / PWA icons → client/");
