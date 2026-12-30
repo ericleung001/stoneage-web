@@ -13,6 +13,7 @@ type StarterConfig struct {
 	Enabled      bool             `yaml:"enabled"`      // 新手包開關（已領不收回，公仔照用）
 	Gold         int              `yaml:"gold"`         // 新手包石幣
 	Items        []RewardItemYAML `yaml:"items"`        // 新手包道具（陪練公仔必派，不用寫）
+	RideBooks    []RewardItemYAML `yaml:"rideBooks"`    // 常用騎乘書（舊角色補派一次）
 	DollMax      int              `yaml:"dollMax"`      // 同時最多幾名陪練（1..2）
 	DollLevelCap int              `yaml:"dollLevelCap"` // 陪練等級上限（跟主人，預設 100）
 	DollTransCap int              `yaml:"dollTransCap"` // 陪練轉生上限（跟主人，預設 0 = 最多0轉100級）
@@ -25,6 +26,9 @@ func starterConfig(c world.StarterConfig) StarterConfig {
 	for _, it := range c.Items {
 		out.Items = append(out.Items, RewardItemYAML{ID: it.ID, Count: it.Count})
 	}
+	for _, it := range c.RideBooks {
+		out.RideBooks = append(out.RideBooks, RewardItemYAML{ID: it.ID, Count: it.Count})
+	}
 	return out
 }
 
@@ -33,6 +37,9 @@ func (c StarterConfig) world() (world.StarterConfig, error) {
 		DollLevelCap: c.DollLevelCap, DollTransCap: c.DollTransCap, DollScale: c.DollScale}
 	for _, it := range c.Items {
 		out.Items = append(out.Items, world.RewardItem{ID: it.ID, Count: it.Count})
+	}
+	for _, it := range c.RideBooks {
+		out.RideBooks = append(out.RideBooks, world.RewardItem{ID: it.ID, Count: it.Count})
 	}
 	switch {
 	case out.Gold < 0:
@@ -46,9 +53,9 @@ func (c StarterConfig) world() (world.StarterConfig, error) {
 	case out.DollScale <= 0 || out.DollScale > 5:
 		return world.StarterConfig{}, errors.New("rules.starter.dollScale 要在 0..5（不含 0）")
 	}
-	for _, it := range out.Items {
+	for _, it := range append(append([]world.RewardItem{}, out.Items...), out.RideBooks...) {
 		if it.ID <= 0 || it.Count < 1 || it.Count > 99 {
-			return world.StarterConfig{}, errors.New("rules.starter.items 道具編號要 > 0、個數 1..99")
+			return world.StarterConfig{}, errors.New("rules.starter.items/rideBooks 道具編號要 > 0、個數 1..99")
 		}
 	}
 	return out, nil

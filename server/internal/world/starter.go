@@ -38,14 +38,14 @@ const companionIDBase = 2_000_000
 func dollDef() *data.ItemDef {
 	return &data.ItemDef{
 		ID: DollItemID, Name: "陪練公仔", SecretName: "陪練公仔",
-		Memo:     "點擊免費召喚1名「金牌陪練」永久入隊助戰（不消耗公仔、不限時間，最多同時2名；可隨時踢除並再次點擊召喚，不可打排位及亂鬥）。陪練等級與轉生跟主人一樣。",
-		UseFunc:  dollUseFunc,
-		Image:    24316, // 願藏娃娃圖示
-		Type:     data.ItemOther,
-		Field:    2, // 只在地圖用
+		Memo:       "點擊免費召喚1名「金牌陪練」永久入隊助戰（不消耗公仔、不限時間，最多同時2名；可隨時踢除並再次點擊召喚，不可打排位及亂鬥）。陪練等級與轉生跟主人一樣。",
+		UseFunc:    dollUseFunc,
+		Image:      24316, // 願藏娃娃圖示
+		Type:       data.ItemOther,
+		Field:      2,    // 只在地圖用
 		VanishDrop: true, // 擋交易/擺攤/寄放（丟棄另有攔截，唔會唔見）
 		CanPetMail: false,
-		MagicID:  -1,
+		MagicID:    -1,
 	}
 }
 
@@ -64,7 +64,9 @@ func ensureDollDef(game *data.Game) {
 
 type starterStore interface {
 	StarterPackClaimed(ctx context.Context, charID int64) (bool, error)
-	ClaimStarterPack(ctx context.Context, accountID, charID int64) (bool, error)
+	StarterRideBooksClaimed(ctx context.Context, charID int64) (bool, error)
+	ClaimStarterRideBooks(ctx context.Context, accountID, charID int64) (bool, error)
+	ClaimStarterPackWithRideBooks(ctx context.Context, accountID, charID int64) (bool, error)
 }
 
 func (w *World) starter() starterStore {
@@ -98,6 +100,7 @@ func (w *World) starterCfg() StarterConfig {
 func (w *World) starterGrant() RewardGrant {
 	cfg := w.starterCfg()
 	items := append([]RewardItem{{ID: DollItemID, Count: 1}}, cfg.Items...)
+	items = append(items, cfg.RideBooks...)
 	return RewardGrant{Gold: cfg.Gold, Items: items}
 }
 
@@ -120,16 +123,31 @@ func (w *World) grantStarterPack(e *entity) {
 		w.log.Error("查新手包台賬失敗", "char", e.name, "err", err)
 		return
 	}
-	if claimed {
+	rideClaimed, err := ss.StarterRideBooksClaimed(ctx, e.char.ID)
+	if err != nil {
+		w.log.Error("查騎乘書台賬失敗", "char", e.name, "err", err)
 		return
 	}
+	if claimed && rideClaimed {
+		return
+	}
+	backfillBooks := claimed && !rideClaimed
 	g := w.starterGrant()
+	label := "新手包"
+	if backfillBooks {
+		g = RewardGrant{Items: append([]RewardItem{}, cfg.RideBooks...)}
+		label = "常用騎乘書補送"
+	}
 	if reason := w.grantFits(e, g); reason != "" {
-		// 延遲到上線訊息之後先提示（Enter 尾段會送狀態，呢度直接送聊天訊息都睇得到）
-		w.sysMsg(e, "新手包未領取："+reason+"，整理好後重新登入即可領取。", colorYellow)
+		w.sysMsg(e, label+"未領取："+reason+"，整理好後重新登入即可領取。", colorYellow)
 		return
 	}
-	ok, err := ss.ClaimStarterPack(ctx, e.char.AccountID, e.char.ID)
+	var ok bool
+	if backfillBooks {
+		ok, err = ss.ClaimStarterRideBooks(ctx, e.char.AccountID, e.char.ID)
+	} else {
+		ok, err = ss.ClaimStarterPackWithRideBooks(ctx, e.char.AccountID, e.char.ID)
+	}
 	if err != nil {
 		w.log.Error("登記新手包台賬失敗", "char", e.name, "err", err)
 		return
@@ -154,7 +172,11 @@ func (w *World) grantStarterPack(e *entity) {
 	if err := w.db.SaveProgress(ctx, e.char); err != nil {
 		w.log.Error("新手包存檔失敗（下線/定期存檔會再存）", "char", e.name, "err", err)
 	}
-	w.sysMsg(e, "收到新手包："+w.grantText(g)+"。點擊道具欄的「陪練公仔」即可召喚金牌陪練入隊助戰！", colorYellow)
+	if backfillBooks {
+		w.sysMsg(e, "收到常用騎乘書補送："+w.grantText(g)+"。寵物忠誠100時使用對應騎乘書，即可騎乘。", colorYellow)
+	} else {
+		w.sysMsg(e, "收到新手包："+w.grantText(g)+"。點擊道具欄的「陪練公仔」即可召喚金牌陪練入隊助戰！", colorYellow)
+	}
 }
 
 // companionsOf 是 e 而家召喚緊的陪練（在隊伍入面、主人是 e）。
