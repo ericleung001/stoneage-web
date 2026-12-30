@@ -192,6 +192,8 @@ func main() {
 		DisableRegistration: !cfg.AllowRegistration})
 
 	mux.Handle("/assets/", gzipped(http.StripPrefix("/assets/", http.FileServer(noListing{http.Dir(cfg.Assets)}))))
+	// 登入公告外置檔：每次請求即時讀 cfg.AnnounceFile，改檔唔使重啟/rebuild；檔唔存在回 404，client 用內置公告
+	mux.Handle("/announce.json", announceHandler(cfg.AnnounceFile))
 	// 客户端页面与脚本要求每次校验（no-cache），改完代码刷新即生效；资源文件不变，交给浏览器缓存
 	clientFiles := gzipped(http.FileServer(noListing{http.Dir(cfg.Client)}))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +233,25 @@ func main() {
 		log.Warn("停机前备份超时，先退出")
 	}
 	log.Info("已退出，在线角色位置已保存")
+}
+
+// announceHandler 即時讀登入公告檔（唔快取內容）：管理員改檔後玩家重新整理登入頁即見新公告，
+// 唔使重啟服務端。回應 no-store 防瀏覽器/代理快取舊版；檔唔存在或太大回 404，client 用內置公告。
+func announceHandler(path string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || len(b) > 256<<10 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
+	})
 }
 
 // noListing 是不列目录的 http.FileSystem：打开到目录时只给 index.html，没有就 404（不把源码目录列给人看）。

@@ -13,6 +13,7 @@ import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
 import { DISCORD_INVITE_URL, VIEW_W, loginLayout, loginTopBarRect, type ViewportMode } from "./viewport.ts";
 import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
+import { loadAnnounceData, parseAnnounce } from "./announce.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 import { lineAvailable } from "./lines.ts";
 import { CHAR_BACK_W, CHAR_BUTTON_W, CHAR_PLATES, charLabel } from "./taskbar.ts";
@@ -77,6 +78,7 @@ export class LoginScreen implements Screen {
   private remember = rememberedToken() !== null;
   private rememberAccount = true; // 只記帳號名（sa-account），永遠唔記密碼
   private panel: "announce" | "tutorial" = "announce";
+  private announceData: unknown = null; // 外置 announce.json 原始內容，渲染時按語言解析；攞唔到用內置
   private panelOpen = false; // 窄屏公告/教學覆蓋面板（闊屏常駐右欄）
   private panelPage = 0;     // 公告/教學面板分頁（每頁一個小節，窄屏都睇得晒）
   private active = false;  // 这个画面还开着（自动登录 / 重连的循环看它决定要不要继续）
@@ -91,6 +93,8 @@ export class LoginScreen implements Screen {
 
   enter() {
     this.active = true;
+    // 外置公告：改 announce.json 唔使重啟/rebuild，重新整理就見到；失敗靜默用內置公告
+    void loadAnnounceData().then((data) => { if (data && this.active) this.announceData = data; });
     this.id = new InputBox(this.app.canvas, 0, 0, 200, 24, { maxLength: 16, anchored: true, placeholder: "账号" });
     this.pass = new InputBox(this.app.canvas, 0, 0, 200, 24, { password: true, maxLength: 64, anchored: true, placeholder: "密码" });
     for (const box of [this.id, this.pass]) box.el.addEventListener("keydown", (e) => {
@@ -231,7 +235,7 @@ export class LoginScreen implements Screen {
     ui.text(x + 18, y + 10, title, FONT.YELLOW, undefined, 18);
     if (!loginLayout(VIEW_W).wide && this.woodButton(x + w - 76, y + 6, 64, 26, "关闭", "panel-close")) this.panelOpen = false;
     // 公告 = 歡迎 + 新手速覽 + 操作提示；新手教程 = 指南各章 + 全屏說明（內容在 guide.ts，經 i18n 顯示轉換）
-    const pages = this.panel === "announce" ? LOGIN_ANNOUNCE : LOGIN_TUTORIAL;
+    const pages = this.panel === "announce" ? (parseAnnounce(this.announceData, getLang()) ?? LOGIN_ANNOUNCE) : LOGIN_TUTORIAL;
     this.panelPage = Math.max(0, Math.min(this.panelPage, pages.length - 1));
     const [head, body] = pages[this.panelPage];
     let cy = y + 56;
