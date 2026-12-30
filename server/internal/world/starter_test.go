@@ -6,6 +6,7 @@ import (
 
 	"sa/server/internal/battle"
 	"sa/server/internal/data"
+	"sa/server/internal/proto"
 )
 
 // 新手包：新創/已開角色首次上線派一次（石幣+道具+陪練公仔），重登唔重派；背包滿延遲唔消耗資格。
@@ -268,7 +269,9 @@ func TestDollCannotDrop(t *testing.T) {
 	})
 }
 
-// 練級地點全部核實：樓層存在、座標可走、該格在遇敵區、敵人等級合適。
+// 練級地點全部核實：樓層存在、座標可走、非傳送格、該格在遇敵區、敵人等級合適，
+// 而且唔可以係孤立可走格（2026-12-30 斯洛克洞窟 6,2：本身可走但八邊全封，玩家卡喺岩石入面）。
+// 所以要埋鄰格可走數同八方向可達範圍，單格 Walkable 唔夠。
 func TestLevelSpotsVerified(t *testing.T) {
 	_, _, g := setup(t)
 	for _, s := range LevelSpots {
@@ -282,8 +285,40 @@ func TestLevelSpotsVerified(t *testing.T) {
 		if !g.Tiles.Walkable(f, s.X, s.Y) {
 			t.Errorf("%s 座標 %d,%d 不可走", s.Name, s.X, s.Y)
 		}
+		if _, isWarp := g.WarpAt(s.Floor, s.X, s.Y); isWarp {
+			t.Errorf("%s 座標 %d,%d 係傳送格，落點會即刻傳走", s.Name, s.X, s.Y)
+		}
 		if g.Battle.AreaAt(s.Floor, s.X, s.Y) == nil {
 			t.Errorf("%s 座標不在遇敵區", s.Name)
+		}
+		neighbours := 0
+		for dy := -1; dy <= 1; dy++ {
+			for dx := -1; dx <= 1; dx++ {
+				if (dx != 0 || dy != 0) && g.Tiles.Walkable(f, s.X+dx, s.Y+dy) {
+					neighbours++
+				}
+			}
+		}
+		if neighbours < 3 {
+			t.Errorf("%s 座標 %d,%d 鄰格只有 %d 格可走，疑似孤立格/牆入面", s.Name, s.X, s.Y, neighbours)
+		}
+		seen := map[[2]int]bool{{s.X, s.Y}: true}
+		queue := [][2]int{{s.X, s.Y}}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					next := [2]int{cur[0] + dx, cur[1] + dy}
+					if !seen[next] && g.Tiles.Walkable(f, next[0], next[1]) {
+						seen[next] = true
+						queue = append(queue, next)
+					}
+				}
+			}
+		}
+		if len(seen) < 100 {
+			t.Errorf("%s 座標 %d,%d 可達範圍只有 %d 格，疑似封死區域", s.Name, s.X, s.Y, len(seen))
 		}
 	}
 	if RecommendedSpot(1, 0) != 0 || RecommendedSpot(58, 0) != 2 || RecommendedSpot(120, 0) != 5 || RecommendedSpot(140, 1) != 5 {
@@ -403,10 +438,9 @@ func TestCompanionHealTurnNoPanic(t *testing.T) {
 	}
 }
 
-// 回歸（2026-12-30 玩家大波連）：主人倒下、兩名陪練在場時戰鬥卡住。
-// 根因：主人死後冇指令觸發 tryResolve，計時器 resolveTurn 又唔幫陪練落指令。
-// 修法：resolveTurn 先填陪練指令；只剩陪練時 turnDelay 只等動畫，自動續戰至完場。
-func TestOwnerDeadCompanionsContinueBattle(t *testing.T) {
+// 回歸（2026-12-30 玩家大波連 + Leung 要求）：主人倒下、兩名陪練在場時即時退出戰鬥，
+// 唔好等陪練打晒敵人先出嚟；判負，未打完嘅敵人唔派經驗/戰利品，陪練留隊。
+func TestOwnerDeadCompanionsExitImmediately(t *testing.T) {
 	w, db, _ := setup(t)
 	w.Rules.Starter.Enabled = true
 	h := data.Hometowns[0]
@@ -428,25 +462,70 @@ func TestOwnerDeadCompanionsContinueBattle(t *testing.T) {
 		comps[0].fight = &fight{room: room, b: b, slot: 1, pet: -1}
 		comps[1].fight = &fight{room: room, b: b, slot: 2, pet: -1}
 		b.Add(&battle.Fighter{Slot: 0, Name: e.name, Level: 36, HP: 0, MaxHP: 200, Player: true}) // 主人已倒下
-		b.Add(&battle.Fighter{Slot: 1, Name: comps[0].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 500, Quick: 200, Player: true})
-		b.Add(&battle.Fighter{Slot: 2, Name: comps[1].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 500, Quick: 190, Player: true})
-		b.Add(&battle.Fighter{Slot: 10, Name: "敵", Level: 10, HP: 10, MaxHP: 80, Quick: 1})
-		if w.needsHumanCommand(room) {
-			t.Error("主人倒下只剩陪練，唔應再等真人指令")
+		b.Add(&battle.Fighter{Slot: 1, Name: comps[0].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 10, Quick: 200, Player: true})
+		b.Add(&battle.Fighter{Slot: 2, Name: comps[1].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 10, Quick: 190, Player: true})
+		b.Add(&battle.Fighter{Slot: 10, Name: "敵", Level: 10, HP: 1000, MaxHP: 1000, Atk: 1, Quick: 1, Exp: 999})
+		if !w.onlyCompanionsLeft(room) {
+			t.Error("主人倒下只剩陪練，應觸發即時退出")
 		}
-		if d := w.turnDelay(room, 2); d > 10*1000*1000*1000 {
-			t.Errorf("只剩陪練時延遲應只等動畫，唔應卡 35 秒：%v", d)
-		}
-		// 計時器路徑直接 resolveTurn（冇人落過指令）：陪練應自動攻擊並完場
+		cl.take()
 		w.resolveTurn(room)
-		if e.fight != nil {
-			t.Error("陪練打贏後戰鬥應結束，主人 fight 應清走")
+		if e.fight != nil || comps[0].fight != nil || comps[1].fight != nil {
+			t.Error("主人倒下應即時結束戰鬥，唔等陪練打晒")
+		}
+		if b.F[10].HP <= 0 {
+			t.Error("測試敵人應未被打死，證明係即時退出而唔係打贏完場")
 		}
 		if e.char.HP != 1 {
 			t.Errorf("主人倒下完場 HP 應回復 1：%d", e.char.HP)
 		}
 		if len(w.companionsOf(e)) != 2 {
 			t.Error("完場後陪練應仍在隊，可繼續跟隨/再召喚")
+		}
+		end, ok := find[*proto.BattleEnd](cl.take())
+		if !ok || end.Result != "lose" || end.Exp != 0 || len(end.Items) != 0 {
+			t.Errorf("即時退出應判負、冇經驗/戰利品：ok=%v end=%+v", ok, end)
+		}
+	})
+}
+
+// 真人隊友仲生存時，主人倒下唔觸發即時退出，戰鬥照常打落去。
+func TestOwnerDeadRealTeammateAliveContinues(t *testing.T) {
+	w, db, _ := setup(t)
+	w.Rules.Starter.Enabled = true
+	h := data.Hometowns[0]
+	c := newChar(t, db, "deadowner2", h.Floor, h.X, h.Y)
+	c2 := newChar(t, db, "teammate", h.Floor, h.X, h.Y)
+	w.Enter(c, &fakeClient{})
+	w.Enter(c2, &fakeClient{})
+	w.Do(func() {
+		e := w.players[int(c.ID)]
+		mate := w.players[int(c2.ID)]
+		e.char.Level = 36
+		w.useDoll(e)
+		w.useDoll(e)
+		comps := w.companionsOf(e)
+		b := battle.New(w.rnd)
+		room := &battleRoom{b: b, members: []*entity{e, comps[0], comps[1], mate}}
+		e.fight = &fight{room: room, b: b, slot: 0, pet: -1}
+		comps[0].fight = &fight{room: room, b: b, slot: 1, pet: -1}
+		comps[1].fight = &fight{room: room, b: b, slot: 2, pet: -1}
+		guard := battle.Command{Kind: battle.Guard}
+		mate.fight = &fight{room: room, b: b, slot: 3, pet: -1, cmd: &guard}
+		b.Add(&battle.Fighter{Slot: 0, Name: e.name, Level: 36, HP: 0, MaxHP: 200, Player: true})
+		b.Add(&battle.Fighter{Slot: 1, Name: comps[0].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 10, Quick: 200, Player: true})
+		b.Add(&battle.Fighter{Slot: 2, Name: comps[1].name, Level: 36, HP: 200, MaxHP: 200, MP: 100, Atk: 10, Quick: 190, Player: true})
+		b.Add(&battle.Fighter{Slot: 3, Name: mate.name, Level: 36, HP: 200, MaxHP: 200, Quick: 180, Player: true})
+		b.Add(&battle.Fighter{Slot: 10, Name: "敵", Level: 10, HP: 1000, MaxHP: 1000, Atk: 1, Quick: 1})
+		if w.onlyCompanionsLeft(room) {
+			t.Error("真人隊友仲生存，唔應觸發即時退出")
+		}
+		w.resolveTurn(room)
+		if e.fight == nil || mate.fight == nil {
+			t.Error("真人隊友生存時戰鬥應繼續")
+		}
+		if room.timer != nil {
+			room.timer.Stop()
 		}
 	})
 }

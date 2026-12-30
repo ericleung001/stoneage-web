@@ -366,13 +366,38 @@ func (w *World) needsHumanCommand(room *battleRoom) bool {
 	return false
 }
 
-// turnDelay：要等真人指令就正常 30 秒；主人倒下只剩陪練自動續戰，播完動畫即結算，唔好卡 35 秒。
+// turnDelay：要等真人指令就正常 30 秒；主人倒下只剩陪練會即時退出（見 resolveTurn），
+// 呢度嘅短延遲只係冇真人指令可等時嘅保險，唔好卡 35 秒。
 func (w *World) turnDelay(room *battleRoom, events int) time.Duration {
 	anim := time.Duration(events) * 1500 * time.Millisecond
 	if w.needsHumanCommand(room) {
 		return w.Rules.TurnTime + anim + 5*time.Second
 	}
 	return anim + 2*time.Second
+}
+
+// onlyCompanionsLeft：PvE 戰鬥入面真人全倒下/離場、只剩陪練仲企得起。
+// Leung 2026-12-30 要求主人一死即出戰鬥，唔好等陪練打晒敵人先出嚟；
+// 真人隊友仲生存就唔觸發，照常打落去。PvP/擂台冇陪練入場，唔適用。
+func (w *World) onlyCompanionsLeft(room *battleRoom) bool {
+	if room.pvp || room.arena != nil {
+		return false
+	}
+	companionAlive := false
+	for _, m := range room.members {
+		if m.fight == nil {
+			continue
+		}
+		f := room.b.F[m.fight.slot]
+		if m.companionOf != nil {
+			companionAlive = companionAlive || f.Alive()
+			continue
+		}
+		if f.Alive() && !f.Flown {
+			return false // 仲有真人生存，繼續打
+		}
+	}
+	return companionAlive
 }
 
 // BattleTimeLimit 是 BATTLE_TIME_LIMIT：一场战斗开打 60 分钟后，还没下指令的玩家被请出战斗。
@@ -563,6 +588,17 @@ func (w *World) resolveTurn(room *battleRoom) {
 	}
 	if over, win := room.b.Over(); over {
 		w.endBattle(room, win)
+		return
+	}
+	if w.onlyCompanionsLeft(room) {
+		// 主人倒下、只剩陪練：即時判負退出，唔等陪練打晒。
+		// endMember 會令倒下主人 HP 回復 1、陪練留隊；判負即未打完嘅敵人唔派經驗/戰利品。
+		for _, m := range room.members {
+			if m.companionOf == nil {
+				w.sysMsg(m, "主人倒下，陪練撤退，結束戰鬥。", colorYellow)
+			}
+		}
+		w.endBattle(room, 1)
 		return
 	}
 	// 逃走的人马上离开战斗（BATTLE_Exit），其他人继续打；被击飞的人也离开（BATTLE_UltimateExtra），传回记录点
