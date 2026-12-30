@@ -31,12 +31,14 @@ import (
 const (
 	SpeedMin       = 0.5
 	SpeedMax       = 3.0  // 移動速度上限
-	BattleSpeedMax = 10.0 // 戰鬥演出速度上限（256 加速器）
+	BattleSpeedMax = 10.0 // 全服統一戰鬥演出速度上限
+	AdminBattleSpeedMax = 256.0 // GM/admin 個人戰鬥演出速度上限（256 加速器，只限 GM 自己）
 	// DefaultSpeed 是移動／戰鬥速度嘅預設倍率
 	DefaultSpeed = 1.5
 )
 
 const lineSpeedsKV = "line_speeds"
+const gmBattleSpeedsKV = "gm_battle_speeds" // GM 個人戰鬥速度（帳號小寫 -> 倍率）
 
 // LineSpeed 係一條線嘅速度設定
 type LineSpeed struct {
@@ -49,6 +51,11 @@ type LineSpeed struct {
 func clampSpeed(v float64) (float64, bool) { return clampSpeedMax(v, SpeedMax) }
 func clampBattleSpeed(v float64) (float64, bool) {
 	return clampSpeedMax(v, BattleSpeedMax)
+}
+
+// clampAdminBattleSpeed GM 個人戰鬥倍率範圍（0.5..256，只限 GM 自己）。
+func clampAdminBattleSpeed(v float64) (float64, bool) {
+	return clampSpeedMax(v, AdminBattleSpeedMax)
 }
 func clampSpeedMax(v, max float64) (float64, bool) {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < SpeedMin || v > max {
@@ -67,7 +74,8 @@ type SpeedManager struct {
 	worlds  map[int]*World    // line ID → world
 	names   map[int]string    // line ID → 線名
 	speeds  map[int]LineSpeed // line ID → 已設定（冇 = 用預設）
-	saved   map[int]LineSpeed // kv 讀回、未 register 嘅線先留住
+	saved    map[int]LineSpeed  // kv 讀回、未 register 嘅線先留住
+	personal map[string]float64 // GM 個人戰鬥速度（帳號小寫 -> 倍率，冇 = 跟全服）
 }
 
 // NewSpeedManager 建立管理器並讀回 kv 入面 GM 之前調過嘅速度。
@@ -80,7 +88,7 @@ func NewSpeedManager(db store.Store, log *slog.Logger, defWalk, defBatt float64)
 		defBatt = DefaultSpeed
 	}
 	m := &SpeedManager{db: db, log: log, defWalk: defWalk, defBatt: defBatt,
-		worlds: map[int]*World{}, names: map[int]string{}, speeds: map[int]LineSpeed{}, saved: map[int]LineSpeed{}}
+		worlds: map[int]*World{}, names: map[int]string{}, speeds: map[int]LineSpeed{}, saved: map[int]LineSpeed{}, personal: map[string]float64{}}
 	if db != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -107,7 +115,54 @@ func NewSpeedManager(db store.Store, log *slog.Logger, defWalk, defBatt float64)
 			}
 		}
 	}
+	if db != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if s, err := db.GetKV(ctx, gmBattleSpeedsKV); err == nil && s != "" {
+			var raw map[string]float64
+			if json.Unmarshal([]byte(s), &raw) == nil {
+				for k, v := range raw {
+					if _, ok := clampAdminBattleSpeed(v); ok {
+						m.personal[strings.ToLower(k)] = v
+					}
+				}
+			}
+		}
+	}
 	return m
+}
+
+// PersonalBattleSpeed 回傳 GM 帳號嘅個人戰鬥速度（0 = 未設定，跟全服）。
+func (m *SpeedManager) PersonalBattleSpeed(account string) float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.personal[strings.ToLower(account)]
+}
+
+// SetPersonalBattleSpeed 設定 GM 個人戰鬥速度並持久化；v=0 清除（跟返全服）。
+func (m *SpeedManager) SetPersonalBattleSpeed(account string, v float64) error {
+	if v != 0 {
+		if _, ok := clampAdminBattleSpeed(v); !ok {
+			return fmt.Errorf("倍率要在 %g..%g（或 off 跟返全服）", SpeedMin, AdminBattleSpeedMax)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := strings.ToLower(account)
+	if v == 0 {
+		delete(m.personal, key)
+	} else {
+		m.personal[key] = v
+	}
+	if m.db != nil {
+		b, _ := json.Marshal(m.personal)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := m.db.PutKV(ctx, gmBattleSpeedsKV, string(b)); err != nil {
+			m.log.Error("儲存 GM 個人戰鬥速度失敗", "err", err)
+		}
+	}
+	return nil
 }
 
 // Register 把一條線登記入管理器（cmd/saserver 喺 Run 之前叫）：
