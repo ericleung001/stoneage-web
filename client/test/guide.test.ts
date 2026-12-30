@@ -27,6 +27,9 @@ for (const s of GUIDE_SECTIONS) ok(LOGIN_TUTORIAL.some(([h]) => h === s.title), 
 setLang("zh-Hant");
 ok(display(GUIDE_SECTIONS.find((x) => x.id === "pets")!.title) === "寵物捕捉與交換", "繁體模式轉換章節標題");
 ok(display("组队练级") === "組隊練級", "繁體模式轉換內容");
+const petsText = GUIDE_SECTIONS.find((x) => x.id === "pets")!.lines.join("");
+ok(petsText.includes("残血") && petsText.includes("睡着再捉"), "簡體捉寵提示：殘血瞓着再捉");
+ok(display(petsText).includes("殘血") && display(petsText).includes("睡著再捉"), "繁體捉寵提示：殘血睡著再捉");
 setLang("zh-Hans");
 ok(display(GUIDE_SECTIONS.find((x) => x.id === "pets")!.title) === "宠物捕捉与交换", "簡體模式原樣");
 

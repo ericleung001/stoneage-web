@@ -151,6 +151,8 @@ func (w *World) startBattleWith(e *entity, enemies []*battle.Fighter, npc *entit
 func (w *World) startBattleWithCompanions(e *entity, enemies []*battle.Fighter, npc *entity, onEnd func(result string, members []*entity), companions bool) *battleRoom {
 	b := battle.New(w.rnd)
 	b.GuardScale, b.NoEnemyGuard = w.Rules.EnemyGuardRate, w.Rules.EnemyGuardRate <= 0
+	b.Capture = battle.CaptureConfig{CharmFloor: w.Rules.CaptureCharmFloor, RateMultiplier: w.Rules.CaptureRateMultiplier,
+		HPFloor: w.Rules.CaptureHPFloor, HPFloorSet: w.Rules.CaptureHPFloor > -1e8}
 	w.battleSeq++
 	room := &battleRoom{b: b, started: w.now(), npc: npc, onEnd: onEnd, no: w.battleSeq}
 	for i, m := range w.battleMembers(e, companions) { // 队长在 0，队员依序 1..4（BATTLE_CreateVsEnemy 的 BATTLE_PartyNewEntry）

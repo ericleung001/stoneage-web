@@ -43,6 +43,9 @@ rules:
   offlineMinMinutes: 10   # 最短累积分钟数：下线不到这么久就上线不给收益（防反复上下线）
   offlineMaxItems: 12     # 一次领取最多给几件道具（0 = 不给道具，只给经验/石币）
   petDeathLoss: 0         # 宠物在对敌人的战斗里倒下时扣掉几级的成长（0..10；0 不扣，原版只扣忠诚度）
+  captureCharmFloor: 0    # 捉寵調校：計捉寵時魅力下限（0..100；0 = 原版。魅力跌穿都唔會變到近乎捉唔到，營運服可用 40）
+  captureRateMultiplier: 1  # 捉寵機率倍率（0..10；1 = 原版，營運服可用 1.5）
+  captureHPFloor: -1000000000  # 捉寵 HP 項 (10-HP²/最大HP) 下限（-1e9 = 唔設下限原版；營運服可用 -15，滿血易捉寵唔再絕對 0%）
   encounterRate: 1        # 遇敌机率倍率（0 不会遇敌）
   turnTime: 30            # 每回合选指令的秒数（5..300）
   levelUpPoints: 3        # 人物每升一级的加点
