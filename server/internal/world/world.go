@@ -210,11 +210,13 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 	}
 	slices.Sort(floors) // 固定遍历顺序，同一 seed 得到同样的站位
 	for _, floor := range floors {
+		occupied := map[[2]int]*entity{} // 同格重疊分離用（npc_overlap.go）
 		for i := range game.NPCs[floor] {
 			n := &game.NPCs[floor][i]
 			x, y := w.bornPoint(n)
 			id++
 			e := &entity{id: id, kind: "npc", name: n.Name, sprite: n.Sprite, floor: floor, x: x, y: y, dir: n.Dir, npc: n}
+			w.separateNPC(e, occupied)
 			if n.Function == "Bus" || n.Function == "Airplane" {
 				if b := w.newBus(e); b != nil { // 巴士是乘客的队长：要有一个（什么都不送的）连线与视野表，party.go 才能照常用
 					e.bus, e.client, e.visible = b, nopClient{}, map[int]bool{}
