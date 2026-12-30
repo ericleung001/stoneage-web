@@ -6,7 +6,8 @@ package world
 // 顯示名 = 寵物原名（Name）。客戶端品種清單可搜尋、可捲動，誠實咁列晒有寵物嘅品種。
 //
 // 入榜範圍：只計身上寵物（petBag.Pets）+ 寄放寵物（petBag.Pool）。
-// 排除：Away（寵物郵件飛咗出去，唔喺主人手上）、Guard（家族守護獸，屬家族唔屬個人，唔入個人榜）。
+// 排除：GM/admin 帳號（config gms）嘅全部寵物、Away（寵物郵件飛咗出去，唔喺主人手上）、
+// Guard（家族守護獸，屬家族唔屬個人，唔入個人榜）。GM 寵物唔入榜亦冇排行加成。
 // 陪練公仔唔係 Pet（starter.go 嘅實體），天然唔入榜。
 //
 // 排名數值（防回饋迴路）：一律用加成前原始值 p.derive()（只睇 Vital/Str/Tgh/Dex），
@@ -35,6 +36,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"sort"
+	"strings"
 	"time"
 
 	"sa/server/internal/battle"
@@ -151,6 +153,27 @@ func (w *World) petRankSnapshot() *petRankSnapshot {
 	return st.snap
 }
 
+// petRankGMAccountIDs 把 config gms 帳號名換成帳號 ID，離線角色都排除得到。
+// 帳號未註冊就查唔到，略過（冇角色自然冇寵物入榜）。
+func (w *World) petRankGMAccountIDs() map[int64]bool {
+	ids := map[int64]bool{}
+	rs, ok := w.db.(interface {
+		RewardAccountID(ctx context.Context, name string) (int64, error)
+	})
+	if !ok {
+		return ids
+	}
+	for name, isGM := range w.GMs {
+		if !isGM {
+			continue
+		}
+		if id, err := rs.RewardAccountID(context.Background(), name); err == nil && id != 0 {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
 func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 	snap := &petRankSnapshot{at: now, species: []proto.PetRankSpecies{},
 		boards: map[int]map[string][]*petRankCandidate{}, bonuses: map[petRankKey]petRankBonus{}}
@@ -162,6 +185,7 @@ func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 		ownerName string
 		bag       *petBag
 	}
+	gmAccountIDs := w.petRankGMAccountIDs()
 	sources := map[int64]source{}
 	if w.db != nil {
 		chars, err := w.db.AllCharacters(context.Background())
@@ -171,6 +195,9 @@ func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 			}
 		} else {
 			for _, c := range chars {
+				if gmAccountIDs[c.AccountID] {
+					continue // GM/admin 寵物唔入榜
+				}
 				sources[c.ID] = source{accountID: c.AccountID, ownerName: c.Name, bag: parsePets(c.Pets)}
 			}
 		}
@@ -178,6 +205,10 @@ func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 	// 線上實體覆寫：未存檔嘅寵物欄狀態以線上為準（交易/升級即時反映，唔等存檔）。
 	for _, e := range w.players {
 		if e == nil || e.pets == nil || e.companionOf != nil {
+			continue
+		}
+		if e.gm || w.GMs[strings.ToLower(e.account)] || gmAccountIDs[e.char.AccountID] {
+			delete(sources, e.char.ID) // GM/admin 線上覆寫都唔入榜，連 DB 來源一齊剔走
 			continue
 		}
 		sources[e.char.ID] = source{accountID: e.char.AccountID, ownerName: e.name, bag: e.pets}
@@ -297,8 +328,8 @@ func (w *World) buildPetRankSnapshot(now time.Time) *petRankSnapshot {
 
 // petRankBonusFor 是身上第 idx 格寵物而家嘅排行加成（冇上榜/功能關閉回零值）。
 func (w *World) petRankBonusFor(e *entity, idx int) petRankBonus {
-	if !w.Rules.PetRank.Enabled || e == nil || idx < 0 {
-		return petRankBonus{}
+	if !w.Rules.PetRank.Enabled || e == nil || idx < 0 || e.gm || w.GMs[strings.ToLower(e.account)] {
+		return petRankBonus{} // GM/admin 冇排行加成（快照已排除，呢度再擋一層）
 	}
 	return w.petRankSnapshot().bonuses[petRankKey{charID: e.char.ID, loc: "carried", index: idx}]
 }
