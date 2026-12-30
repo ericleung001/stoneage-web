@@ -28,6 +28,7 @@ const (
 	fsDuel      = 1 << 1
 	fsPartyChat = 1 << 2
 	fsTell      = 1 << 5  // CHAR_ISTELL：密语频道（PC_ETCFLAG_CHAT_TELL）
+	fsWorld     = 1 << 10 // 世界频道（客户端 ETC.WORLD）：上线预设开，新手即刻拣得到
 	fsAllServ   = 1 << 11 // 星球频道（PC_ETCFLAG_ALL_SERV，客户端 ETC.ALL_SERV）：关掉就收不到
 	fsCard      = 1 << 3
 	fsTrade     = 1 << 4

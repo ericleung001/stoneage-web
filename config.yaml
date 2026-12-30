@@ -54,12 +54,12 @@ rules:
   groundGold: 1800        # 丢在地上的石币几秒后消失
   familyFee: 10000        # 成立家族的手续费
   noEscapeFloors: [12345, 142, 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40009, 40010, 8252, 8253, 8254, 8256]  # 按逃跑会被改成防御的楼层（原版 NOTESCAPE）
-  worldTrans: 5           # 世界频道要几转（原版 THEWORLDTRANS）
-  worldLevel: 140         # 世界频道要几级（THEWORLDLEVEL）
-  allServTrans: 5         # 星球频道（跨线路广播）要几转、几级、每句扣的声望（setup.cf ALLSERVTRANS / ALLSERVLEVEL / ALLSERVSNED）
-  allServLevel: 140
-  allServFame: 1
-  worldFame: 1            # 世界频道每句扣的声望，内部值，100 = 显示的 1 点（THEWORLDSNED）
+  worldTrans: 0           # 世界频道门槛：0 = 新手一开始就能用（原版 5 转 140 级）
+  worldLevel: 0
+  worldFame: 0            # 世界频道每句扣的声望（0 不扣；两句之间仍要隔 5 秒防刷屏）
+  allServTrans: 0         # 星球频道（跨线路广播）门槛：0 = 新手一开始就能用（原版 5 转 140 级）
+  allServLevel: 0
+  allServFame: 0          # 星球频道每句扣的声望（0 不扣；两句之间隔 5 秒防刷屏）
   rewards:                # 每日登入獎勵（系統窗口「獎勵/禮包」領取；禮包碼由 GM /gift create 生成，不受 enabled 影響）
     enabled: true         # 關掉就不能領每日獎勵（已領的歷史保留）
     timezone: Asia/Hong_Kong  # 每日重置時區（香港日期）
