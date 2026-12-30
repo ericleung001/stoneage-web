@@ -43,11 +43,13 @@ ok(wrapped.every((l) => [...l].length <= 10), "折行不超闊");
 ok(wrapped.join("") === "组队练级与打任务怪都比单人稳，尤其新手期先组队再走远路。", "折行不丟字");
 ok(wrapGuideText("Ctrl+P 宠物窗口", 27).length === 1, "短句不折行");
 
-// 練級推薦地點：六段齊全、按等級推薦正確
-ok(LEVEL_SPOTS.length === 6 && LEVEL_SPOTS[0].min === 1 && LEVEL_SPOTS[5].max === 120, "練級地點六段 1-120");
-ok(recommendedSpot(1) === 0 && recommendedSpot(25) === 0 && recommendedSpot(26) === 1
-  && recommendedSpot(58) === 2 && recommendedSpot(100) === 4 && recommendedSpot(120) === 5
-  && recommendedSpot(140) === 5, "按等級推薦地點正確");
+// 練級推薦地點：十段逐級接駁（2026-12-30 玩家回饋 Lv12 打唔贏舊 1-25 段後細分）
+ok(LEVEL_SPOTS.length === 10 && LEVEL_SPOTS[0].min === 1 && LEVEL_SPOTS[9].max === 120, "練級地點十段 1-120");
+ok(LEVEL_SPOTS.every((s, i) => i === 0 || s.min === LEVEL_SPOTS[i - 1].max + 1), "練級分段連續唔跳級");
+ok(recommendedSpot(1) === 0 && recommendedSpot(12) === 1 && recommendedSpot(25) === 3
+  && recommendedSpot(58) === 6 && recommendedSpot(100) === 9 && recommendedSpot(120) === 9
+  && recommendedSpot(140) === 9, "按等級推薦地點正確（Lv12 去第二段）");
+ok(all.includes("不用每场重新换"), "指南說明出戰寵保留設定");
 ok(all.includes("陪练公仔") && all.includes("金牌陪练"), "指南包含陪練公仔說明");
 
 console.log(fail ? `${fail} 项失败` : "全部通过");

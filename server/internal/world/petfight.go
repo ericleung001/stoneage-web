@@ -83,22 +83,22 @@ func (w *World) afterTurn(e *entity, ev []battle.Event) {
 				e.metamo = &metamoState{sprite: e.pets.Pets[ft.pet].Sprite, until: w.now().Add(time.Duration(x.Damage) * time.Second), body: e.inv[data.SlotBody]}
 			}
 		case x.Kind == battle.Flee && x.Actor == ft.slot+5:
-			// 怯战 / 旅程伙伴 / 狂狮怒吼：宠物被赶回主人身边（BATTLE_PetDefaultExit，CHAR_DEFAULTPET = -1）
-			e.pets.Battle = -1
+			// 怯战 / 旅程伙伴 / 狂狮怒吼：宠物被赶回主人身边（BATTLE_PetDefaultExit）。
+			// 2026-12-30 玩家回饋：唔清出戰設定，下一場同一隻自動入場，唔使每場再換寵。
 			pets = true
 		case x.Kind == battle.Steal && x.OK && x.Target == ft.slot:
 			if w.stolen(e, string(x.Result)) {
 				items = true
 			}
 		case x.Kind == battle.Leave && x.Actor == ft.slot+5:
-			e.pets.Battle = -1
+			// 忠誠太低逃走：魅力照扣，但保留出戰設定（同上，下一場自動入場）。
 			e.char.Charm = max(0, min(100, e.char.Charm+battle.CHFixPetEscape))
 			pets = true
 		case x.FlightVictim != nil && x.FlightVictim.Slot == ft.slot+5:
 			// 宠物被击飞（BATTLE_UltimateExtra）：离开战斗、收回（CHAR_DEFAULTPET = -1），P_vs_E 扣忠诚度 AI_FIX_PETULTIMATE（主人 10 级以下减半）
 			// 战斗事件按发生顺序结算，但战斗格位已是回合结束时的状态；不能误标同回合新叫出的宠物。
 			x.FlightVictim.Escaped = true
-			e.pets.Battle = -1
+			// 被擊飛保留出戰設定（同上）；亦唔會誤清同回合新叫出寵物嘅設定。
 			if !ft.room.pvp && ft.pet >= 0 && e.pets.Pets[ft.pet] != nil {
 				e.pets.Pets[ft.pet].addVariableAI(battle.AIFixPetUltimate / deadDiv(e))
 			}
