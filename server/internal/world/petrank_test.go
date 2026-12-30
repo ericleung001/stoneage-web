@@ -327,3 +327,43 @@ func TestPetRankDisabled(t *testing.T) {
 		t.Errorf("關閉時唔應有加成：%+v", bonus)
 	}
 }
+
+func TestPetRankExcludesGMAdmin(t *testing.T) {
+	w, db := prWorld(t)
+	w.Do(func() { w.GMs = map[string]bool{"admin": true} })
+	strongest := prPet(10, "測試獸", 100, 90000, 90000, 90000, 90000)
+	adminBag := prBag(strongest)
+	adminBag.Pool = []*Pet{prPet(10, "測試獸", 100, 80000, 80000, 80000, 80000)} // 寄放都唔入榜
+	acc, err := db.CreateAccount(context.Background(), "admin", "pw", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminChar, _ := prChar(t, w, db, acc.ID, "adminchar", adminBag, true)
+	w.Do(func() {
+		e := w.players[int(adminChar.ID)]
+		e.account, e.gm = "admin", true
+	})
+	playerChar, _ := prChar(t, w, db, 0, "prplayer", prBag(prPet(10, "測試獸", 100, 20000, 20000, 20000, 20000)), true)
+
+	for _, board := range petRankBoards {
+		if got := prOwners(prBoard(t, w, 10, board)); len(got) != 1 || got[0] != "prplayer" {
+			t.Fatalf("%s 榜應只有非 GM 玩家 prplayer，得到 %v", board, got)
+		}
+	}
+	var species []proto.PetRankSpecies
+	var adminBonus, playerBonus petRankBonus
+	w.Do(func() {
+		species = w.petRankSnapshot().species
+		adminBonus = w.petRankBonusFor(w.players[int(adminChar.ID)], 0)
+		playerBonus = w.petRankBonusFor(w.players[int(playerChar.ID)], 0)
+	})
+	if len(species) != 1 || species[0].Count != 1 {
+		t.Errorf("品種數量唔應計 GM 寵物，得到 %+v", species)
+	}
+	if adminBonus != (petRankBonus{}) {
+		t.Errorf("admin 唔應有排行加成，得到 %+v", adminBonus)
+	}
+	if playerBonus.TotalRank != 1 || playerBonus.AtkRank != 1 {
+		t.Errorf("非 GM 玩家應係各榜第一，得到 %+v", playerBonus)
+	}
+}
