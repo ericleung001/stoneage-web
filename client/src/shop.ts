@@ -55,6 +55,17 @@ export function clampSellCount(count: number, pile: number, price: number, gold:
   return Math.max(1, Math.min(count, sellDefaultCount(pile, price, gold, maxGold)));
 }
 
+/** 買入最多可買：受空格、金錢、聲望截（同逐下 +1 同一上限）。 */
+export function buyMaxCount(price: number, fame: number, gold: number, fameHave: number, freeSlots: number): number {
+  let n = Math.max(1, freeSlots);
+  if (price > 0) n = Math.min(n, Math.floor(gold / price));
+  if (fame > 0) n = Math.min(n, Math.floor(fameHave / fame));
+  return Math.max(1, n);
+}
+export function clampBuyCount(count: number, max: number): number {
+  return Math.max(1, Math.min(count, max));
+}
+
 type Step = "menu" | "list" | "level" | "count" | "confirm" | "full" | "stone";
 
 export class Shop {
@@ -190,10 +201,10 @@ export class Shop {
     ui.image(CG.ITEMSHOP_KOSU_WIN, x + w / 2, y + h / 2);
     if (buy && m.what) ui.text(x + (w - measure(m.what)) / 2, y + 20, m.what, FONT.WHITE);
     ui.text(x + 16, y + 52, it.name, FONT.WHITE);
-    if (!buy && it.pile > 1) ui.text(x + 196, y + 52, `共${it.pile}个`, FONT.WHITE);
+    if (!buy && it.pile > 1) ui.text(x + 176, y + 52, `共${it.pile}个·预设全卖`, FONT.YELLOW);
     ui.text(x + 300, y + 52, `${pad(this.count, 2)}个`, FONT.WHITE);
     ui.text(x + (buy ? 16 : 146), y + 82, `${pad(it.price, 8)}Ｓ x ${pad(this.count, 2)} = ${pad(it.price * this.count, 8)}Ｓ`, FONT.WHITE);
-    if (buy && it.fame > -1) ui.text(x + 16, y + 102, `${pad(it.fame, 8)}Ｆ x ${pad(this.count, 2)} = ${pad(it.fame * this.count, 8)}Ｆ`, FONT.WHITE);
+    if (buy && it.fame > -1) ui.text(x + 216, y + 82, `${pad(it.fame, 8)}Ｆ x ${pad(this.count, 2)} = ${pad(it.fame * this.count, 8)}Ｆ`, FONT.WHITE);
     if (buy) ui.text(x + 248, y + 100, `声望 ${pad(m.fame, 8)}Ｆ`, FONT.WHITE);
     ui.text(x + 248, y + 120, `金钱 ${pad(gold, 8)}Ｓ`, FONT.WHITE);
     if (ui.button(CG.DOWN_BTN, x + 364, y + 60, "shop-down", CG.DOWN_BTN_DOWN) && this.count > 1) this.count--;
@@ -203,16 +214,30 @@ export class Shop {
         : n <= it.pile && it.price * n + gold < m.maxGold;
       if (ok) this.count = n;
     }
+    // 快捷調數量：深色大按鈕（手機易撳、繁忙背景都睇得清），唔使逐下撳 +/-
+    // 賣疊加道具預設已全賣；買就 +10／最多，唔使逐個加上去
     if (!buy && it.pile > 1) {
-      // 快捷調數量：手機都唔使逐下撳 +/-（預設已全賣）
-      if (ui.textButton(x + 16, y + 108, "-10", FONT.YELLOW, "shop-minus10")) this.count = clampSellCount(this.count - 10, it.pile, it.price, gold, m.maxGold);
-      if (ui.textButton(x + 64, y + 108, "+10", FONT.YELLOW, "shop-plus10")) this.count = clampSellCount(this.count + 10, it.pile, it.price, gold, m.maxGold);
-      if (ui.textButton(x + 112, y + 108, "全卖", FONT.YELLOW, "shop-sell-all")) this.count = sellDefaultCount(it.pile, it.price, gold, m.maxGold);
+      if (this.qtyButton(ui, x + 16, y + 100, "-10", "shop-minus10")) this.count = clampSellCount(this.count - 10, it.pile, it.price, gold, m.maxGold);
+      if (this.qtyButton(ui, x + 80, y + 100, "+10", "shop-plus10")) this.count = clampSellCount(this.count + 10, it.pile, it.price, gold, m.maxGold);
+      if (this.qtyButton(ui, x + 144, y + 100, "全卖", "shop-sell-all")) this.count = sellDefaultCount(it.pile, it.price, gold, m.maxGold);
+    } else if (buy) {
+      const max = buyMaxCount(it.price, Math.max(0, it.fame), gold, m.fame, this.host.freeSlots());
+      if (this.qtyButton(ui, x + 16, y + 100, "-10", "shop-minus10")) this.count = clampBuyCount(this.count - 10, max);
+      if (this.qtyButton(ui, x + 80, y + 100, "+10", "shop-plus10")) this.count = clampBuyCount(this.count + 10, max);
+      if (this.qtyButton(ui, x + 144, y + 100, "最多", "shop-buy-max")) this.count = max;
     }
     if (ui.button(CG.OK_BTN, x + 64, y + 140, "shop-ok")) {
       if (buy) this.step = "confirm";
       else this.send(`${it.slot}|${this.count}`);
     } else if (ui.button(CG.CANCEL_BTN, x + 164, y + 140, "shop-cancel")) this.step = "list";
+  }
+
+  /** 數量快捷按鈕：56×26 深色底黃字，成個矩形都撳得（手機唔使篤中細字） */
+  private qtyButton(ui: Ui, x: number, y: number, label: string, id: string): boolean {
+    ui.shape({ x, y, w: 56, h: 26, r: 5, fill: ["#4a3826", "#2b1f14"], stroke: "#ffea39", lineWidth: 1.5 });
+    ui.hitBox(x, y, x + 56, y + 26, id);
+    ui.text(x + (56 - measure(label)) / 2, y + 6, label, FONT.YELLOW);
+    return ui.clicked(id);
   }
 
   /** shopWindow4 / shopWindow5：6×2 格，两行文字，是 / 否 */
