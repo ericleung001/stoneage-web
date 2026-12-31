@@ -499,7 +499,7 @@ const app: App = {
       npcInput?.remove(); npcInput = null; // 传言板翻页、留言后重发的窗口重新建输入框
       modal = { kind: "npc", win: m, lines: npcWindowLines(m.text) };
     });
-    c.on("ShopWindow", (m) => { shop.show(m); modal = { kind: "shop" }; });
+    c.on("ShopWindow", (m) => { reloadIfStale(); shop.show(m); modal = { kind: "shop" }; }); // 開店順手查新版：長開唔 refresh 嘅舊 client 唔會再見到舊數量窗
     c.on("NpcTalk", (m) => {
       if (m.window) { app.message(m.text); return; }
       chat(`${m.name}：${m.text}`, FONT.AQUA);
@@ -621,7 +621,10 @@ function chat(text: string, color: string = FONT.WHITE, raw = false) {
 
 /** 断线后（多半是服务端重启换了新版）查 index.html 里 main.js 的版本号，和现在跑的不一样就整页重新载入：
  *  不然回到登录页再登录跑的还是旧代码。版本号由 client/build.mjs 写进 index.html 与各模块的 ?v=。 */
+let staleCheckedAt = 0;
 function reloadIfStale() {
+  if (Date.now() - staleCheckedAt < 60_000) return; // 開店/斷線都查，一分鐘最多一次
+  staleCheckedAt = Date.now();
   const cur = /[?&]v=([A-Za-z0-9]+)/.exec(import.meta.url)?.[1];
   if (!cur) return;
   fetch("index.html", { cache: "no-store" }).then((r) => r.text()).then((html) => {
