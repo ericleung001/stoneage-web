@@ -70,7 +70,7 @@ func TestStarterPackBagFullDefers(t *testing.T) {
 	// 塞滿背包（45 格）先上線
 	inv := &inventory{}
 	for i := data.EquipSlots; i < data.ItemSlots; i++ {
-		inv[i] = &Item{ID: 1234, Pile: 1}
+		inv[i] = &Item{ID: 13088, Pile: 1} // 騎乘書唔疊加，塞滿先係真滿
 	}
 	c.Items = inv.String()
 	cl := &fakeClient{}

@@ -346,14 +346,9 @@ func (w *World) shopBuy(p, n *entity, sel string) bool {
 	if idx < 1 || idx > len(goods) || count <= 0 {
 		return false
 	}
-	free := 0
-	for i := data.EquipSlots; i < data.ItemSlots; i++ {
-		if p.inv[i] == nil {
-			free++
-		}
-	}
-	count = min(count, free)
 	g := goods[idx-1]
+	// 容量計埋現有疊嘅餘位：背包滿格但藥疊未滿都買得（消耗品疊加）
+	count = min(count, w.stackRoom(p.inv, w.newItem(g.def)))
 	total, fame := g.price*count, max(0, g.fame)*count
 	if count == 0 || p.char.Gold < total || p.char.Fame < fame {
 		return false

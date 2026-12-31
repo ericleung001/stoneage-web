@@ -392,6 +392,9 @@ func (w *World) Enter(c store.Character, cl Client) {
 		}
 		e.inv = parseInventory(c.Items)
 		w.unequipProfession(e)
+		if w.mergeStacks(e.inv) { // 消耗品疊加：舊存檔散開嘅藥/食物登入自動合併
+			e.char.Items = e.inv.String()
+		}
 
 		e.pets = parsePets(c.Pets)
 		e.magic = parseMagic(c.Magic)
