@@ -15,6 +15,20 @@ import (
 
 const seqPetSkillShop = 260 // CHAR_WINDOWTYPE_WINDOWPETSKILLSHOP
 
+// 手下留情（技能 626）：原版資料冇任何寵技店賣、罐頭亦冇來源，普通寵學唔到。
+// Leung 2026-12-31 批准所有寵技店加賣，定價 3000 石幣（唔跟店舖倍率）。
+const (
+	mercySkillID = 626
+	mercyPrice   = 3000
+)
+
+func petSkillPrice(n *entity, s *data.Skill) int {
+	if s.ID == mercySkillID {
+		return mercyPrice
+	}
+	return int(float64(s.Price) * petSkillRate(n))
+}
+
 // petSkillShopList：参数 pet_skill 里的技能（找不到的略过，ILLEGAL 的原版不卖）。
 func (w *World) petSkillShopList(n *entity) []*data.Skill {
 	list, _ := data.ArgField(n.npc.Arg, "pet_skill")
@@ -22,6 +36,17 @@ func (w *World) petSkillShopList(n *entity) []*data.Skill {
 	for _, id := range strings.Split(list, ",") {
 		if s := w.game.Battle.Skills[data.Atoi(id)]; strings.TrimSpace(id) != "" && s != nil {
 			out = append(out, s)
+		}
+	}
+	if mercy := w.game.Battle.Skills[mercySkillID]; mercy != nil {
+		found := false
+		for _, s := range out {
+			if s.ID == mercySkillID {
+				found = true
+			}
+		}
+		if !found {
+			out = append(out, mercy)
 		}
 	}
 	return out
@@ -51,9 +76,8 @@ func (w *World) petSkillShopWindow(p, n *entity) {
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "1|%s|%s", n.name, msg)
-	rate := petSkillRate(n)
 	for _, s := range w.petSkillShopList(n) {
-		fmt.Fprintf(&sb, "|%s|%d|%s", s.Name, int(float64(s.Price)*rate), s.Comment)
+		fmt.Fprintf(&sb, "|%s|%d|%s", s.Name, petSkillPrice(n, s), s.Comment)
 	}
 	w.sendWindow(p, n, "petskillshop", 0, seqPetSkillShop, sb.String())
 }
@@ -75,7 +99,7 @@ func (w *World) petSkillShopReply(p, n *entity, text string) {
 		return
 	}
 	s := list[skill-1]
-	cost := int(float64(s.Price) * petSkillRate(n))
+	cost := petSkillPrice(n, s)
 	if p.char.Gold < cost {
 		return
 	}

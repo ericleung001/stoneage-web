@@ -75,6 +75,59 @@ func idRange(s string) (int, int, bool) {
 	return data.Atoi(s), data.Atoi(s), true
 }
 
+
+// 全收購 NPC（Leung 2026-12-31 批准）：薩姆吉爾村加一個收買佬，乜都收，
+// 收購價原價兩成；陪練公仔、特殊/綁定物品（名字 * 開頭）唔收。
+// 用 LIMITSHOP 只收購流程（點選→確認→賣清單），批量賣出照常。
+const universalBuyerArg = "LIMITSHOP|UNIVERSALBUY|sell_rate:0.2|" +
+	"sellonly_msg:我係全收購商人，乜都收，收購價係原價兩成。要賣嘢俾我嗎？|" +
+	"main_msg:全收購，乜都收。|sell_main:想賣邊樣？|stone_msg:石幣|realy_msg:真係賣？"
+
+// universalSellable 判斷全收購收唔收呢件（實例名 * 開頭係特殊/綁定，唔收）。
+func universalSellable(it *Item, def *data.ItemDef) bool {
+	return def != nil && def.Cost > 0 && def.ID != DollItemID &&
+		!strings.HasPrefix(def.Name, "*") && (it == nil || !strings.HasPrefix(it.Name, "*"))
+}
+
+// spawnUniversalBuyer 喺薩姆吉爾村（floor 1000，傳送落點 80,80 附近）搵空格放全收購 NPC。
+func (w *World) spawnUniversalBuyer(id *int) {
+	const floor, cx, cy = 1000, 80, 80
+	f := w.game.Floors[floor]
+	if f == nil {
+		return
+	}
+	occupied := map[[2]int]bool{}
+	sprite := 100000
+	for _, e := range w.floors[floor] {
+		occupied[[2]int{e.x, e.y}] = true
+		if e.npc != nil && e.npc.Function == "ItemShop" {
+			sprite = e.sprite // 用返村入面店員個樣
+		}
+	}
+	for r := 2; r <= 16; r++ {
+		for dy := -r; dy <= r; dy++ {
+			for dx := -r; dx <= r; dx++ {
+				if max(abs(dx), abs(dy)) != r {
+					continue
+				}
+				x, y := cx+dx, cy+dy
+				if occupied[[2]int{x, y}] || !w.game.Tiles.Walkable(f, x, y) {
+					continue
+				}
+				if _, warp := w.game.WarpAt(floor, x, y); warp {
+					continue
+				}
+				*id++
+				n := &data.NPC{Floor: floor, X: x, Y: y, Dir: 7, Sprite: sprite,
+					Name: "全收購商人", Function: "ItemShop", Arg: universalBuyerArg}
+				w.addToFloor(&entity{id: *id, kind: "npc", name: n.Name, sprite: sprite,
+					floor: floor, x: x, y: y, dir: 7, npc: n})
+				return
+			}
+		}
+	}
+}
+
 // shopTalk 是 NPC_ItemShopTalked：面对面 2 格内或站在旁边。talk 是对着店员说的话：含 buy_msg / sell_msg 的词就直接进买 / 卖，
 // 含 other_msg 的词回 hint_msg。点选店员（talk 为空）时：LIMITSHOP 显示 sellonly_msg 的确认、EVENT 店说 sellonly_msg、
 // EXPRESS 显示长毛象快递的选单，其余打开买卖选单。
@@ -234,6 +287,12 @@ func (w *World) shopBuyList(p, n *entity) {
 // sellPrice 是 NPC_GetLimtItemList + NPC_GetSellItemList：符合 LimitItemType / LimitItemNo 的才收（ok），
 // 价钱 = 原价 × special_rate（special_item 里的道具，没写 special_rate 为 1.2）或 sell_rate；都没有时为 -1（不收）。
 func (w *World) sellPrice(arg string, def *data.ItemDef) (price int, ok bool) {
+	if strings.Contains(arg, "UNIVERSALBUY") {
+		if !universalSellable(nil, def) {
+			return -1, false
+		}
+		return max(1, int(float64(def.Cost)*0.2)), true
+	}
 	if types, has := data.ArgField(arg, "LimitItemType"); has {
 		for _, t := range strings.Split(types, ",") {
 			if v, known := shopTypes[t]; known && shopTypeMatch(v, def.Type) {
@@ -287,6 +346,9 @@ func (w *World) shopSellList(p, n *entity) {
 			continue
 		}
 		price, ok := w.sellPrice(arg, def)
+		if strings.Contains(arg, "UNIVERSALBUY") && !universalSellable(it, def) {
+			price, ok = -1, false
+		}
 		m.Items = append(m.Items, proto.ShopItem{Name: def.Name, Level: def.Level, Price: price, Image: def.Image,
 			Info: def.Memo, Sealed: !ok || price < 0, Slot: i, Pile: it.count(), Fame: -1})
 	}
@@ -384,6 +446,9 @@ func (w *World) shopSell(p, n *entity, sel string) bool {
 		return false
 	}
 	price, ok := w.sellPrice(n.npc.Arg, def)
+	if strings.Contains(n.npc.Arg, "UNIVERSALBUY") && !universalSellable(it, def) {
+		ok = false
+	}
 	if !ok || price < 0 || price*count+p.char.Gold >= maxGold(p.char.Trans) {
 		return false
 	}

@@ -229,6 +229,7 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 			}
 		}
 	}
+	w.spawnUniversalBuyer(&id) // 薩姆吉爾村全收購 NPC（shop.go）
 	w.updateTimeMen()
 	w.towns = gmTowns(game)
 	return w
