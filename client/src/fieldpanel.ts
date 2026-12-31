@@ -54,6 +54,10 @@ export interface PanelHost {
   quests(): void;                    // 任务查询窗口（quests.ts）
   partyFinder(): void;               // 组队招募板窗口（partyfinder.ts）
   petRank(): void;                   // 宠物排行榜窗口（petrank.ts）
+  autoEncounter(): boolean;          // 自动遇敌开着没有（同战斗设定同步）
+  toggleAutoEncounter(): void;
+  autoBattle(): boolean;             // 自动战斗开着没有（settings.autoBattle，持久化）
+  toggleAutoBattle(): void;
   mailLamp(): boolean;
   chat(text: string, color: string): void;
   level(): number;                   // 自己等級（指南練級推薦）
@@ -149,6 +153,28 @@ export class FieldPanel {
     ui.text(pr.x + Math.max(6, (pr.w - measure(display("宠物排行"))) / 2), pr.y + 7, "宠物排行", FONT.YELLOW);
     if (ui.clicked("fp-petrank")) h.petRank();
     tip("fp-petrank", "宠物排行榜：按品种看总战力与攻防敏头三名。");
+    // 快速开关系列（玩家要求）：左上直排第五、六个掣，一按开关，状态同战斗设定同步；
+    // 开 = 绿色底 + 「开」，关 = 灰蓝底 + 「关」。位置喺 shortcuts.ts 統一版面，
+    // 底部去到 y=266，远离聊天（y>500）、底栏（556..600）同触控摇杆/按钮（底部两角）。
+    const layout = shortcutLayout(VIEW_W);
+    const quickToggle = (r: { x: number; y: number; w: number; h: number }, id: string, label: string, on: boolean, tipText: string, act: () => void) => {
+      const hover = ui.hovered(id);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h, on ? (hover ? "rgba(46,120,64,0.95)" : "rgba(34,96,52,0.92)") : (hover ? "rgba(70,90,140,0.92)" : "rgba(40,52,84,0.92)"), true);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h, on ? "#8fe6a8" : "rgba(255,255,255,0.45)", false);
+      rects.push([r.x - 4, r.y - 4, r.x + r.w + 4, r.y + r.h + 4]);
+      ui.hitBox(r.x, r.y, r.x + r.w, r.y + r.h, id, false);
+      const state = on ? "开" : "关";
+      const text = `${label} ${state}`;
+      ui.text(r.x + Math.max(6, (r.w - measure(display(text))) / 2), r.y + 7, text, on ? FONT.WHITE : FONT.YELLOW);
+      if (hover) ui.bottomLine = tipText;
+      if (ui.clicked(id)) act();
+    };
+    quickToggle(layout.autoEncounter, "fp-auto-enc", "自动遇敌", h.autoEncounter(),
+      "自动遇敌：一按开关，唔使入战斗设定。手动移动、换地图或耐久力太低会自己停。",
+      () => h.toggleAutoEncounter());
+    quickToggle(layout.autoBattle, "fp-auto-battle", "自动战斗", h.autoBattle(),
+      "自动战斗：一按开关，同战斗设定同步，设定会记住。",
+      () => h.toggleAutoBattle());
     this.guide.frameEntry(ui); // 左上「新手指南」入口 + 第一次的提示横额（不挡操作）
   }
 
