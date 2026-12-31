@@ -725,10 +725,10 @@ export class Menus {
     if (this.ui.hovered("sys-exp")) this.ui.bottomLine = "打完一场后要不要在聊天栏写得到的经验与物品。";
     y2 += 34;
     // 离线挂机（额外新功能）：在遇敌区域开启，下线后累积（有上限、效率打折），上线自动领取并弹窗结算
-    if (this.item(x + 140, y2, this.host.offlineArmed() ? "    取消挂机    " : "    离线挂机    ", "sys-offline", this.host.offlineArmed() ? FONT.YELLOW : FONT.WHITE)) {
+    if (this.item(x + 140, y2, this.host.offlineArmed() ? "    取消挂机    " : "离线挂机10分钟起", "sys-offline", this.host.offlineArmed() ? FONT.YELLOW : FONT.WHITE)) {
       this.host.setOffline(!this.host.offlineArmed());
     }
-    if (this.ui.hovered("sys-offline")) this.ui.bottomLine = "在刷怪区开启后下线累积经验/石币/道具，上限与效率由服务端设定，上线领取。";
+    if (this.ui.hovered("sys-offline")) this.ui.bottomLine = "在刷怪区开启后下线累积经验/石币/道具，最少离线10分钟才有收益，上线领取。";
     y2 += 34;
     // 每日登入獎勵與禮包碼兌換（rewards.ts）
     if (this.item(x + 140, y2, "    獎勵/禮包  ", "sys-rewards", FONT.YELLOW)) { this.systemOpen = false; this.rewards.show(); }

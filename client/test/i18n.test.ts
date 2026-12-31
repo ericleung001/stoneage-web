@@ -14,6 +14,7 @@ ok(toTraditional("登录游戏") === "登入遊戲", "登录游戏→登入遊�
 ok(toTraditional("头发") === "頭髮" && toTraditional("发现") === "發現", "髮/發 語境");
 ok(toTraditional("注册新账号") === "註冊新帳號", "注册新账号→註冊新帳號");
 ok(toTraditional("宠物战斗经验") === "寵物戰鬥經驗", "逐字轉換");
+ok(toTraditional("离线挂机10分钟起") === "離線掛機10分鐘起", "離線掛機最少10分鐘提示繁體");
 ok(toTraditional("ABC 123") === "ABC 123", "冇中文原樣");
 ok(toTraditional("繁體中文") === "繁體中文", "已係繁體原樣");
 // display 跟語言
