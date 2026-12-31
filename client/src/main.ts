@@ -1148,6 +1148,14 @@ class FieldScreen implements Screen {
     quests: () => this.menus.toggleQuests(),
     partyFinder: () => this.menus.togglePartyFinder(),
     petRank: () => this.menus.togglePetRank(),
+    autoEncounter: () => this.enc !== null,
+    toggleAutoEncounter: () => {
+      const s = field?.self;
+      if (this.enc) { this.enc = null; chat("停止自动遇敌！", FONT.RED); }
+      else if (s && field) { this.enc = { floor: field.floor, x: s.x, y: s.y, dir: (s.dir + 4) & 7, target: null }; chat("开始自动遇敌！", FONT.RED); }
+    },
+    autoBattle: () => settings.autoBattle,
+    toggleAutoBattle: () => this.menus.toggleAuto(),
     mailLamp: () => mailLamp,
     chat,
     level: () => selfStatus?.level ?? 1,
