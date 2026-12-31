@@ -22,6 +22,9 @@ import type { AiSettings } from "./ai.ts";
 import { smartChoose, type AiMemory, type SmartFighter } from "./aismart.ts";
 import { FONT, SYS, boxColor, measure, wrapBytes, type Ui } from "./ui.ts";
 
+/** 戰鬥中自動戰鬥開關：左上貼邊，避開戰場屬性（y=16）、右邊指令面板同左下聊天 */
+export const BATTLE_AUTO_TOGGLE = { x: 16, y: 40, w: 116, h: 28 };
+
 const CG = {
   BTN_ATTACK: 25100, BTN_JUJUTU: 25102, BTN_CAPTURE: 25104, BTN_HELP: 25106, BTN_GUARD: 25108,
   BTN_ITEM: 25110, BTN_PET: 25112, BTN_ESCAPE: 25114, BTN_BASE: 25116, BTN_CROSS: 25117,
@@ -236,6 +239,7 @@ export interface BattleHost {
   inventory(): S2CInventory;
   chat(text: string, color: string): void;
   auto(): boolean; // 是否开着自动战斗
+  toggleAuto(): void; // 戰鬥中開／取消自動戰鬥（同設定同步，下一回合生效）
   aiSettings(): AiSettings; // 战斗设定（ai.ts）
   aiMemory(): AiMemory;     // 智能战斗学到的伤害（aismart.ts）
   myAtk(): number;          // 自己的攻击力（状态窗口的数字）
@@ -1311,6 +1315,7 @@ export class BattleScreen {
       ui.window(304, 252, 3, 2);
       ui.text(304 + 38, 252 + 40, this.surprise === 2 ? " 遭敌偷袭 " : "出其不意的攻击", FONT.WHITE);
     }
+    if (!this.watch && !this.end) this.autoToggleButton();
     if (this.menuAt > 0 && !this.end) this.menu(now);
     if (this.petMenuAt > 0 && !this.petSent && !this.end) this.petMenu(now);
     if (idle && this.end) {
@@ -1462,6 +1467,23 @@ export class BattleScreen {
   private drawFx(now: number) {
     this.fx = this.fx.filter((f) => now - f.at < f.ms);
     for (const f of this.fx) f.draw(Math.min(1, (now - f.at) / f.ms), now - f.at);
+  }
+
+  /** 戰鬥中自動開關：指令未送出就即時跟新狀態；已送出就下一回合生效，唔會改已送出嘅指令 */
+  private autoToggleButton() {
+    const ui = this.host.ui, r = BATTLE_AUTO_TOGGLE, on = this.host.auto(), id = "battle-auto-toggle";
+    ui.withOrigin(0, () => {
+      const hover = ui.hovered(id);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h,
+        on ? (hover ? "rgba(46,120,64,0.95)" : "rgba(34,96,52,0.92)")
+           : (hover ? "rgba(70,90,140,0.92)" : "rgba(40,52,84,0.92)"), true);
+      ui.box(r.x, r.y, r.x + r.w, r.y + r.h, on ? "#8fe6a8" : "rgba(255,255,255,0.45)", false);
+      ui.hitBox(r.x, r.y, r.x + r.w, r.y + r.h, id, false);
+      const text = `自动战斗 ${on ? "开" : "关"}`;
+      ui.text(r.x + 16, r.y + 7, text, on ? FONT.WHITE : FONT.YELLOW);
+      if (hover) ui.bottomLine = on ? "自动战斗开着：一按取消，下一回合自己下指令。" : "自动战斗关着：一按开启，照战斗设定自动下指令。";
+      if (ui.clicked(id)) this.host.toggleAuto();
+    });
   }
 
   private menu(now: number) {

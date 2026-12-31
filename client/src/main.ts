@@ -444,6 +444,7 @@ const app: App = {
         inventory: () => inventory,
         chat,
         auto: () => settings.autoBattle || quick,
+        toggleAuto: () => back.toggleAutoBattle(),
         quick: () => quick,
     names: () => settings.names,
         aiSettings: () => loadAi(selfStatus?.name ?? ""),
@@ -875,6 +876,7 @@ class FieldScreen implements Screen {
     });
   }
   touchAuto() { this.menus.toggleAuto(); }
+  toggleAutoBattle() { this.menus.toggleAuto(); }
 
   showDuelResult(delta: number, dp: number) { this.menus.showDuelResult(delta, dp); }
   showResult(m: S2CBattleEnd) {
