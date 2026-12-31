@@ -622,6 +622,8 @@ function chat(text: string, color: string = FONT.WHITE, raw = false) {
 /** 断线后（多半是服务端重启换了新版）查 index.html 里 main.js 的版本号，和现在跑的不一样就整页重新载入：
  *  不然回到登录页再登录跑的还是旧代码。版本号由 client/build.mjs 写进 index.html 与各模块的 ?v=。 */
 let staleCheckedAt = 0;
+// 長開唔 refresh 嘅 tab 每 5 分鐘查新版（戰鬥中唔查，免打斷；reload 後照 resume 返入遊戲）
+setInterval(() => { if (!battle) reloadIfStale(); }, 5 * 60_000);
 function reloadIfStale() {
   if (Date.now() - staleCheckedAt < 60_000) return; // 開店/斷線都查，一分鐘最多一次
   staleCheckedAt = Date.now();
