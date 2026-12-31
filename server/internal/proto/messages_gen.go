@@ -704,6 +704,14 @@ type ItemDrop struct {
 
 func (*ItemDrop) MsgType() string { return "ItemDrop" }
 
+type ItemDiscardBulk struct {
+	Slots  []int `json:"slots,omitempty"`
+	IDs    []int `json:"ids,omitempty"`
+	Counts []int `json:"counts,omitempty"`
+}
+
+func (*ItemDiscardBulk) MsgType() string { return "ItemDiscardBulk" }
+
 type GoldDrop struct {
 	Amount int `json:"amount,omitempty"`
 }
@@ -1539,6 +1547,8 @@ func DecodeClient(data []byte) (Message, error) {
 		m = &MagicUse{}
 	case "ItemDrop":
 		m = &ItemDrop{}
+	case "ItemDiscardBulk":
+		m = &ItemDiscardBulk{}
 	case "GoldDrop":
 		m = &GoldDrop{}
 	case "PickUp":

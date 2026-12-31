@@ -111,6 +111,8 @@ export interface MenuHost {
   magicUse(slot: number, target: number): void; // 地图上用咒术（lssproto_MU_send）
   dropGold(amount: number): void;               // 丢石币（lssproto_DG_send）
   itemDrop(slot: number, name: string): void;
+  itemDiscardBulk(entries: { slot: number; id: number; count: number }[]): void;
+  itemDiscardBulk(entries: { slot: number; id: number; count: number }[]): void;
   petItem(pet: number, from: number, to: number): void; // 宠物身上的道具（lssproto_PetItemEquip_send）
   petSkill(pet: number, skill: number, data: string): void; // 地图上用宠物技能（lssproto_PS_send）
   petState(slot: number, state: string): void;  // 宠物窗口的状态钮（rest / standby / battle）
@@ -200,7 +202,7 @@ export class Menus {
       ui, level: () => host.status?.level ?? 1, trans: () => host.status?.trans ?? 0, mp: () => host.status?.mp ?? 0, name: () => host.status?.name ?? "",
       pets: () => (this.pets?.pets ?? []).map((p) => ({ slot: p.slot, name: p.freeName || p.name })),
       partyMembers: () => host.party().map((p, slot) => p && p.id !== host.selfId() ? { slot, name: p.name } : null).filter((x): x is { slot: number; name: string } => x !== null),
-      move: (f, t) => host.itemMove(f, t), use: (s, t) => host.itemUse(s, t), drop: (s, n) => host.itemDrop(s, n),
+      move: (f, t) => host.itemMove(f, t), use: (s, t) => host.itemUse(s, t), drop: (s, n) => host.itemDrop(s, n), discardBulk: (es) => host.itemDiscardBulk(es),
       magicUse: (s, t) => host.magicUse(s, t), dropGold: (n) => host.dropGold(n), canvas: host.canvas,
       petList: () => this.pets?.pets ?? [], ridePet: () => this.pets?.ride ?? -1,
       petItem: (p, f, t) => host.petItem(p, f, t), notice: (text) => host.chat(text, FONT.YELLOW),

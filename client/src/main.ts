@@ -701,6 +701,7 @@ class FieldScreen implements Screen {
     magicUse: (slot, target) => { audio.se(100); app.net?.send({ t: "MagicUse", slot, target }); },
     dropGold: (amount) => app.net?.send({ t: "GoldDrop", amount }),
     itemDrop: (slot, name) => app.confirm(`要丢掉${name}吗？`, (yes) => { if (yes) app.net?.send({ t: "ItemDrop", slot }); }),
+    itemDiscardBulk: (entries) => app.net?.send({ t: "ItemDiscardBulk", slots: entries.map((e) => e.slot), ids: entries.map((e) => e.id), counts: entries.map((e) => e.count) }),
     petItem: (pet, from, to) => app.net?.send({ t: "PetItemEquip", pet, from, to }),
     petSkill: (pet, skill, data) => app.net?.send({ t: "PetSkillUse", pet, skill, data }),
     petState: (slot, state) => app.net?.send({ t: "PetState", slot, state }),

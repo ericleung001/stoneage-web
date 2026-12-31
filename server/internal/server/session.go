@@ -752,6 +752,8 @@ func (s *session) handleWorld(m proto.Message) {
 		w.MagicUse(id, m.Slot, m.Target)
 	case *proto.ItemDrop:
 		w.ItemDrop(id, m.Slot)
+	case *proto.ItemDiscardBulk:
+		w.ItemDiscardBulk(id, m.Slots, m.IDs, m.Counts)
 	case *proto.GoldDrop:
 		w.GoldDrop(id, m.Amount)
 	case *proto.PickUp:

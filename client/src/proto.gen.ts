@@ -77,6 +77,7 @@ export interface C2SPetSkillUse { t: "PetSkillUse"; pet: number; skill: number; 
 export interface C2SItemUse { t: "ItemUse"; slot: number; target: number; }
 export interface C2SMagicUse { t: "MagicUse"; slot: number; target: number; }
 export interface C2SItemDrop { t: "ItemDrop"; slot: number; }
+export interface C2SItemDiscardBulk { t: "ItemDiscardBulk"; slots: number[]; ids: number[]; counts: number[]; }
 export interface C2SGoldDrop { t: "GoldDrop"; amount: number; }
 export interface C2SPickUp { t: "PickUp"; dir: number; }
 export interface C2SStatUp { t: "StatUp"; stat: number; }
@@ -92,7 +93,7 @@ export interface C2SGmDetailReq { t: "GmDetailReq"; kind: string; id: number; }
 export interface C2SGmGiftReq { t: "GmGiftReq"; cmd: string; page: number; filter: string; batch: string; count: number; days: number; gold: number; item: number; itemCount: number; maxUses: number; }
 export interface C2SLogout { t: "Logout"; }
 export interface C2SOfflineSet { t: "OfflineSet"; on: boolean; }
-export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SPetRankReq | C2SPartyFinder | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SArenaJoin | C2SArenaLeave | C2SArenaRedeem | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SGmGiftReq | C2SLogout | C2SOfflineSet;
+export type C2S = C2SSetFlags | C2SCardExchange | C2SCardDelete | C2SMailSend | C2SPetMail | C2SFamily | C2SAction | C2SMind | C2STrade | C2SParty | C2SPartyKick | C2SPetRankReq | C2SPartyFinder | C2SVendor | C2SBattleHelp | C2SJoinBattle | C2SDuel | C2SArenaJoin | C2SArenaLeave | C2SArenaRedeem | C2SRegister | C2SResetPassword | C2SAccountInfoReq | C2SChangePassword | C2SChangeSecret | C2SLogin | C2STokenLogin | C2STokenRevoke | C2SSelectLine | C2SCharList | C2SCharCreate | C2SCharDelete | C2SCharEnter | C2SMapReq | C2SNpcListReq | C2SMove | C2STurn | C2STalk | C2SChat | C2SReturnHome | C2SBattleCommand | C2SBattlePetCommand | C2SPetState | C2SPetRename | C2SPetDrop | C2SPetRide | C2SItemMove | C2SPetItemEquip | C2SPetSkillUse | C2SItemUse | C2SMagicUse | C2SItemDrop | C2SItemDiscardBulk | C2SGoldDrop | C2SPickUp | C2SStatUp | C2SNpcWindowReply | C2SPing | C2SGmCommand | C2SGmListReq | C2SQuestReq | C2SRewardReq | C2SRewardClaim | C2SGiftRedeem | C2SGmDetailReq | C2SGmGiftReq | C2SLogout | C2SOfflineSet;
 export type C2SType = C2S["t"];
 
 export interface S2CFlags { t: "Flags"; flags: number; }
