@@ -14,6 +14,7 @@ import type { InvItem, PetInfo, PetSkill, S2CInventory } from "./proto.gen.ts";
 import { viewOx } from "./viewport.ts";
 import { FONT, InputBox, boxColor, measure, wrapBytes, type Ui } from "./ui.ts";
 import { ANIM, findAction } from "./assets.ts";
+import { bulkEntries, bulkSelectable, pruneBulk, type BulkEntry } from "./bulkdiscard.ts";
 
 // 宠物的地图技能（加工等，menu.cpp 的 mixFlag）：右键点道具栏标记，再到宠物窗口的技能页点技能。
 //   标记（第一个决定种类，之后的要同种）：料理（flg 4）要有"料理"、金属 / 宝石（8 / 16）要有"镶宝石"（精工）、耐久不满（32）要有"修复"，
@@ -85,6 +86,7 @@ export interface ItemHost {
   move(from: number, to: number): void;
   use(slot: number, target: number): void; // lssproto_ID_send：target 0 自己、1..5 第几只宠物
   drop(slot: number, name: string): void; // 由主程序弹确认框
+  discardBulk(entries: BulkEntry[]): void; // 批量丟棄（已喺道具窗確認清單）
   magicUse(slot: number, target: number): void; // lssproto_MU_send：target 0 自己、1..5 第几只宠物
   dropGold(amount: number): void;               // lssproto_DG_send
   petList(): PetInfo[];                         // 宠物栏（宠物页、加工要的技能）
@@ -115,6 +117,9 @@ export class ItemWindow {
   private anim: MixAnim | null = null;     // pActPet2：合成中的宠物
   private jigsaw = -1;                     // JigsawIdx：打开着的拼图底板格位（-1 没开）
   private lastClick = { slot: -1, at: 0 };
+  private bulkMode = false; // 批量丟棄勾選模式
+  private bulkSel = new Map<number, BulkEntry>();
+  private bulkConfirm = false;
   private host: ItemHost;
   readonly wx = 525;
   readonly wy = 4;
@@ -123,6 +128,7 @@ export class ItemWindow {
 
   toggle() {
     this.open = !this.open; this.held = -1; this.wndNo = 0; this.jujutu = -1; this.itemNo = -1; this.closeGoldInput();
+    this.bulkMode = false; this.bulkSel.clear(); this.bulkConfirm = false;
     if (this.open) this.selPet = this.host.petList()[0]?.slot ?? -1; // 打开时选第一只宠物
     if (this.open && !this.anim) this.mix.clear(); // InitItem 清掉标记
   }
@@ -243,6 +249,7 @@ export class ItemWindow {
     this.mixStep();
     this.jigsawFrame(rects);
     if (!this.open) { this.mixDraw(); return; }
+    if (this.bulkConfirm) { this.bulkConfirmFrame(rects); return; }
     if (this.wndNo === 1) { this.magicFrame(rects); return; }
     if (this.wndNo === 2) { this.selectFrame(rects); return; }
     const ui = this.host.ui, wx = this.wx, wy = this.wy;
@@ -260,6 +267,7 @@ export class ItemWindow {
 
     const top = this.petPage ? (pet ? PET_ITEM_SLOTS : 0) : EQUIP_SLOTS;
     const slots = [...Array(top).keys(), ...Array.from({ length: BAG_PER_PAGE }, (_, i) => EQUIP_SLOTS + this.page * BAG_PER_PAGE + i)];
+    if (this.bulkMode) pruneBulk(this.bulkSel, this.inv.items);
     let hover: InvItem | undefined;
     for (const s of slots) {
       const [x, y] = this.slotPos(s);
@@ -269,7 +277,8 @@ export class ItemWindow {
       const mixing = this.anim?.carried.has(s) || (this.anim && this.anim.state !== "move" && this.anim.state !== "end" && this.mix.has(s));
       if (it && s !== this.held && !mixing) ui.image(it.image, x, y);
       if (it && this.mix.has(s) && !mixing) ui.text(x - 17, y, MIX_LABEL[this.mix.get(s)!], FONT.WHITE);
-      if (on && ui.mouse.rightClicked && it && s >= EQUIP_SLOTS && this.held < 0) this.toggleMix(s, it);
+      if (this.bulkMode && this.bulkSel.has(s)) { ui.box(x - 24, y - 24, x + 26, y + 23, FONT.RED, false); ui.text(x - 22, y - 24, "✓", FONT.RED); }
+      if (on && ui.mouse.rightClicked && it && s >= EQUIP_SLOTS && this.held < 0 && !this.bulkMode) this.toggleMix(s, it);
       if (it && it.pile > 1) ui.text(x + 10, y, String(it.pile), FONT.WHITE);
       if (on) {
         ui.box(x - 24, y - 24, x + 26, y + 23, boxColor(), false); // MakeHitBox(defX - 24, defY - 24, defX + 26, defY + 23)
@@ -277,7 +286,10 @@ export class ItemWindow {
         else if (pet && s < PET_ITEM_SLOTS) ui.bottomLine = `宠物${PET_SLOT_NAME[s]}的装备栏。`;
         else if (s < EQUIP_SLOTS) ui.bottomLine = `${EQUIP_NAME[s]}的装备栏。`;
       }
-      if (ui.clicked(id)) this.click(s, it);
+      if (ui.clicked(id)) {
+        if (this.bulkMode && !this.petPage) this.toggleBulk(s, it);
+        else if (!this.bulkMode) this.click(s, it);
+      }
     }
     // 翻页（_NEW_ITEM_）：窗口左缘的三个书签，原版图 55113+i（当前页，画在 513）/ 55110+i（画在 518），
     // 热区 (508, 160 + 56i)–(528, 157 + 56i + 60)；拿着道具移到书签上也会翻页。导出的资源里没有这几张图，画成木牌（drawTab）。
@@ -292,7 +304,8 @@ export class ItemWindow {
       if (on && (ui.clicked(id) || this.held >= 0)) this.page = i;
     }
     rects.push([sx1 - 1, 160, sx2, 157 + 2 * 56 + 54]);
-    if (ui.image(CG.CLOSE_BTN, wx + 135, wy + 422, "inv-close") && ui.clicked("inv-close")) { this.open = false; this.held = -1; this.closeGoldInput(); }
+    if (ui.image(CG.CLOSE_BTN, wx + 135, wy + 422, "inv-close") && ui.clicked("inv-close")) { this.open = false; this.held = -1; this.bulkMode = false; this.bulkSel.clear(); this.closeGoldInput(); }
+    if (!this.petPage) this.bulkControls(wx, wy);
     if (!this.petPage) {
       this.goldFrame(wx, wy);
       // 咒术钮（画在窗口中心，图上自带位置）
@@ -303,7 +316,7 @@ export class ItemWindow {
     if (hover) this.describe(hover, pet && hover.slot < PET_ITEM_SLOTS && pet.items.includes(hover) ? pet.level : undefined);
     // 拿着的道具跟着鼠标
     const onPet = pet !== undefined && this.held >= 0 && this.held < PET_ITEM_SLOTS;
-    const h = onPet ? pet.items.find((i) => i.slot === this.held) : this.held >= 0 ? this.item(this.held) : undefined;
+    const h = this.bulkMode ? undefined : onPet ? pet.items.find((i) => i.slot === this.held) : this.held >= 0 ? this.item(this.held) : undefined;
     if (h) {
       ui.image(h.image, ui.mouse.x - viewOx(), ui.mouse.y); // mouse 真座標，image 加 originX
       if (ui.mouse.rightClicked) this.held = -1;
@@ -315,6 +328,55 @@ export class ItemWindow {
       }
     } else if (this.held >= 0) this.held = -1;
     this.mixDraw();
+  }
+
+  // ---------------- 批量丟棄 ----------------
+
+  private toggleBulk(slot: number, it: InvItem | undefined) {
+    if (!it || slot < EQUIP_SLOTS) return;
+    if (this.bulkSel.has(slot)) { this.bulkSel.delete(slot); return; }
+    if (!bulkSelectable(it)) { this.host.notice("这个不能批量丢弃。"); return; }
+    this.bulkSel.set(slot, { slot, id: it.id, count: it.pile, name: it.name });
+  }
+
+  /** 窗口底部：批量丟棄開關 / 已選格數 / 確認 / 取消（避開中間關閉鈕） */
+  private bulkControls(wx: number, wy: number) {
+    const ui = this.host.ui, y = wy + 398;
+    if (!this.bulkMode) {
+      if (ui.textButton(wx + 16, y, "批量丢弃", FONT.YELLOW, "inv-bulk-on")) {
+        this.bulkMode = true; this.held = -1; this.bulkSel.clear(); this.closeGoldInput();
+      }
+      if (ui.hovered("inv-bulk-on")) ui.bottomLine = "勾选多格背包道具，一次确认直接删除。";
+      return;
+    }
+    ui.text(wx + 16, y, `已选${this.bulkSel.size}格`, FONT.WHITE);
+    if (this.bulkSel.size > 0 && ui.textButton(wx + 96, y, "丢弃", FONT.RED, "inv-bulk-go")) this.bulkConfirm = true;
+    if (ui.textButton(wx + 220, y, "取消", FONT.YELLOW, "inv-bulk-off")) {
+      this.bulkMode = false; this.bulkSel.clear();
+    }
+    ui.bottomLine = "点背包格勾选（叠着的整叠删），再按丢弃确认。";
+  }
+
+  /** 確認清單：列出名+數量，確認後直接刪除（唔放地下、唔可以拾回） */
+  private bulkConfirmFrame(rects: [number, number, number, number][]) {
+    const ui = this.host.ui, entries = bulkEntries(this.bulkSel);
+    const x = 110, y = 60, w = 420, h = 460;
+    ui.hitBox(x, y, x + w, y + h, "bulk-confirm", false);
+    rects.push([x, y, x + w, y + h]);
+    ui.box(x, y, x + w, y + h, "rgba(20,16,12,0.95)", true);
+    ui.box(x, y, x + w, y + h, "#c8a060", false);
+    ui.text(x + 20, y + 16, `确认丢弃以下${entries.length}格道具？`, FONT.YELLOW);
+    ui.text(x + 20, y + 40, "直接删除，不会放在地上，不能拾回。", FONT.RED);
+    entries.forEach((e, i) => {
+      const col = Math.floor(i / 18), row = i % 18;
+      const name = e.name.length > 8 ? e.name.slice(0, 8) + "…" : e.name;
+      ui.text(x + 20 + col * 140, y + 72 + row * 19, e.count > 1 ? `${name} x${e.count}` : name, FONT.WHITE);
+    });
+    if (ui.textButton(x + 90, y + h - 36, "确认丢弃", FONT.RED, "bulk-yes")) {
+      this.host.discardBulk(entries);
+      this.bulkConfirm = false; this.bulkMode = false; this.bulkSel.clear();
+    }
+    if (ui.textButton(x + 280, y + h - 36, "取消", FONT.YELLOW, "bulk-no")) this.bulkConfirm = false;
   }
 
   // ---------------- 加工 / 料理 / 精炼 / 精工 / 修复 ----------------

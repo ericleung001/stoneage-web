@@ -106,6 +106,7 @@
     "ItemUse": [["slot", "int"], ["target", "int"]],
     "MagicUse": [["slot", "int"], ["target", "int"]],
     "ItemDrop": [["slot", "int"]],
+    "ItemDiscardBulk": [["slots", "int[]"], ["ids", "int[]"], ["counts", "int[]"]],
     "GoldDrop": [["amount", "int"]],
     "PickUp": [["dir", "int"]],
     "StatUp": [["stat", "int"]],

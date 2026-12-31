@@ -149,3 +149,53 @@ func TestGroundPet(t *testing.T) {
 		}
 	})
 }
+
+// 批量丟棄：多格一次刪、疊住成疊刪；任何一格對唔上（ID/數量/裝備格/公仔）成批唔刪。
+func TestItemDiscardBulk(t *testing.T) {
+	w, _, a, _, cla, _, _ := groundPair(t)
+	// 清走新手包等既有道具，方便數格
+	w.Do(func() {
+		e := w.players[a]
+		for i := range e.inv {
+			e.inv[i] = nil
+		}
+		e.inv[data.EquipSlots] = &Item{ID: 13088, Pile: 1}
+		e.inv[data.EquipSlots+1] = &Item{ID: 1236, Pile: 99} // 帶骨的肉成疊
+		e.inv[data.EquipSlots+2] = &Item{ID: DollItemID, Pile: 1}
+		e.inv[0] = &Item{ID: 13088, Pile: 1} // 裝備格
+	})
+	// 數量對唔上：成批唔刪
+	w.ItemDiscardBulk(a, []int{data.EquipSlots, data.EquipSlots + 1}, []int{13088, 1236}, []int{1, 50})
+	// 裝備格唔准
+	w.ItemDiscardBulk(a, []int{0}, []int{13088}, []int{1})
+	// 公仔唔准
+	w.ItemDiscardBulk(a, []int{data.EquipSlots + 2}, []int{DollItemID}, []int{1})
+	// 重覆格唔准
+	w.ItemDiscardBulk(a, []int{data.EquipSlots, data.EquipSlots}, []int{13088, 13088}, []int{1, 1})
+	w.Do(func() {
+		e := w.players[a]
+		if e.inv[data.EquipSlots] == nil || e.inv[data.EquipSlots+1] == nil || e.inv[data.EquipSlots+2] == nil || e.inv[0] == nil {
+			t.Fatal("驗證失敗時唔可以刪任何道具")
+		}
+	})
+	// 正確批量：兩格一次刪，疊住 99 成疊冇
+	w.ItemDiscardBulk(a, []int{data.EquipSlots, data.EquipSlots + 1}, []int{13088, 1236}, []int{1, 99})
+	if !strings.Contains(fmtMsgs(cla.take()), "已丟棄 2 格道具") {
+		t.Error("應回報已丟棄格數")
+	}
+	w.Do(func() {
+		e := w.players[a]
+		if e.inv[data.EquipSlots] != nil || e.inv[data.EquipSlots+1] != nil {
+			t.Error("批量丟棄後兩格應清空")
+		}
+		if e.inv[data.EquipSlots+2] == nil || e.inv[0] == nil {
+			t.Error("公仔同裝備格唔應受影響")
+		}
+		// 冇放地下
+		for _, o := range w.floors[e.floor] {
+			if o.kind == "item" {
+				t.Error("批量丟棄唔應放道具落地")
+			}
+		}
+	})
+}

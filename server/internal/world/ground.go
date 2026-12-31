@@ -153,6 +153,47 @@ func (w *World) dropItem(e *entity, slot int) {
 	w.itemsChanged(e)
 }
 
+// ItemDiscardBulk 批量丟棄：勾選多格背包道具，一次確認後直接刪除（唔放地下，唔塞爆周圍）。
+// 只准背包格（唔包已裝備）；陪練公仔、特殊/綁定物品（名字 * 開頭）唔准。
+// 服務端重新驗證每格 slot+道具ID+數量，任何一格對唔上成批唔刪（防格位移位誤刪）。
+// 疊住嘅成疊刪（counts 要等於成疊數量）。
+func (w *World) ItemDiscardBulk(charID int, slots, ids, counts []int) {
+	w.Do(func() {
+		e := w.players[charID]
+		if e == nil || e.busy() {
+			return
+		}
+		fail := func() { w.sysMsg(e, "批量丟棄失敗：道具已變動，請重新選擇。", colorYellow) }
+		if len(slots) == 0 || len(slots) > data.BagSlots || len(ids) != len(slots) || len(counts) != len(slots) {
+			fail()
+			return
+		}
+		seen := make(map[int]bool, len(slots))
+		for i, slot := range slots {
+			if slot < data.EquipSlots || slot >= data.ItemSlots || seen[slot] {
+				fail()
+				return
+			}
+			seen[slot] = true
+			it := e.inv[slot]
+			if it == nil || it.ID != ids[i] || it.count() != counts[i] || it.ID == DollItemID {
+				fail()
+				return
+			}
+			def := w.game.Items[it.ID]
+			if def == nil || strings.HasPrefix(def.Name, "*") || strings.HasPrefix(it.Name, "*") {
+				fail()
+				return
+			}
+		}
+		for _, slot := range slots {
+			e.inv[slot] = nil
+		}
+		w.sysMsg(e, fmt.Sprintf("已丟棄 %d 格道具。", len(slots)), colorYellow)
+		w.itemsChanged(e)
+	})
+}
+
 // dropTile 找丢东西的格子：面前那格起顺时针（CHAR_FindAroundUsabilitySpace）；own 时第二个试脚下（丢石币、宠物）。
 func (w *World) dropTile(e *entity, own bool, kinds ...string) (int, int, bool) {
 	try := func(x, y int) bool { return w.tileFree(e.floor, x, y, kinds...) }
