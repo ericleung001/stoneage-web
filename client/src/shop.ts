@@ -42,6 +42,19 @@ function split(text: string, maxBytes: number, lines: number): string[] {
 }
 const pad = (n: number, width: number) => String(n).padStart(width);
 
+/** 賣出預設數量：成疊全賣，但總價唔可以令金錢達到／超過上限（服務端 >= 上限就拒絕）。 */
+export function sellDefaultCount(pile: number, price: number, gold: number, maxGold: number): number {
+  const all = Math.max(1, pile);
+  if (price <= 0) return all;
+  const room = Math.floor((maxGold - 1 - gold) / price);
+  return Math.max(1, Math.min(all, room));
+}
+
+/** 賣出數量夾喺 1..成疊，同樣受金錢上限截。 */
+export function clampSellCount(count: number, pile: number, price: number, gold: number, maxGold: number): number {
+  return Math.max(1, Math.min(count, sellDefaultCount(pile, price, gold, maxGold)));
+}
+
 type Step = "menu" | "list" | "level" | "count" | "confirm" | "full" | "stone";
 
 export class Shop {
@@ -164,7 +177,9 @@ export class Shop {
       else this.step = it.level > this.host.level() ? "level" : "count";
     } else {
       if (it.sealed) return;
-      this.step = it.price + gold > this.win.maxGold ? "stone" : "count";
+      // 疊加道具預設全賣（99 塊肉唔使逐下加），玩家可再減數量
+      this.count = sellDefaultCount(it.pile, it.price, gold, this.win.maxGold);
+      this.step = it.price + gold >= this.win.maxGold ? "stone" : "count";
     }
   }
 
@@ -175,6 +190,7 @@ export class Shop {
     ui.image(CG.ITEMSHOP_KOSU_WIN, x + w / 2, y + h / 2);
     if (buy && m.what) ui.text(x + (w - measure(m.what)) / 2, y + 20, m.what, FONT.WHITE);
     ui.text(x + 16, y + 52, it.name, FONT.WHITE);
+    if (!buy && it.pile > 1) ui.text(x + 196, y + 52, `共${it.pile}个`, FONT.WHITE);
     ui.text(x + 300, y + 52, `${pad(this.count, 2)}个`, FONT.WHITE);
     ui.text(x + (buy ? 16 : 146), y + 82, `${pad(it.price, 8)}Ｓ x ${pad(this.count, 2)} = ${pad(it.price * this.count, 8)}Ｓ`, FONT.WHITE);
     if (buy && it.fame > -1) ui.text(x + 16, y + 102, `${pad(it.fame, 8)}Ｆ x ${pad(this.count, 2)} = ${pad(it.fame * this.count, 8)}Ｆ`, FONT.WHITE);
@@ -184,8 +200,14 @@ export class Shop {
     if (ui.button(CG.UP_BTN, x + 404, y + 60, "shop-up", CG.UP_BTN_DOWN)) {
       const n = this.count + 1;
       const ok = buy ? n <= this.host.freeSlots() && it.price * n <= gold && Math.max(0, it.fame) * n <= m.fame
-        : n <= it.pile && it.price * n + gold <= m.maxGold;
+        : n <= it.pile && it.price * n + gold < m.maxGold;
       if (ok) this.count = n;
+    }
+    if (!buy && it.pile > 1) {
+      // 快捷調數量：手機都唔使逐下撳 +/-（預設已全賣）
+      if (ui.textButton(x + 16, y + 108, "-10", FONT.YELLOW, "shop-minus10")) this.count = clampSellCount(this.count - 10, it.pile, it.price, gold, m.maxGold);
+      if (ui.textButton(x + 64, y + 108, "+10", FONT.YELLOW, "shop-plus10")) this.count = clampSellCount(this.count + 10, it.pile, it.price, gold, m.maxGold);
+      if (ui.textButton(x + 112, y + 108, "全卖", FONT.YELLOW, "shop-sell-all")) this.count = sellDefaultCount(it.pile, it.price, gold, m.maxGold);
     }
     if (ui.button(CG.OK_BTN, x + 64, y + 140, "shop-ok")) {
       if (buy) this.step = "confirm";

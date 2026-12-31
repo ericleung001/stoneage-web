@@ -204,6 +204,21 @@ func TestStackShopBuySell(t *testing.T) {
 		if e.char.Gold <= gold {
 			t.Fatal("賣肉應收到錢")
 		}
+		// 超量賣出要拒絕且唔扣道具／唔俾錢；全賣後重覆同一請求唔可以再俾錢（防重覆）
+		gold = e.char.Gold
+		if w.shopSell(e, butcher, itoa(data.EquipSlots)+"|99") {
+			t.Fatal("賣超過成疊應失敗")
+		}
+		if e.inv[data.EquipSlots].count() != 6 || e.char.Gold != gold {
+			t.Fatal("超量賣出唔應改變道具或金錢")
+		}
+		if !w.shopSell(e, butcher, itoa(data.EquipSlots)+"|6") {
+			t.Fatal("全賣剩低 6 隻應成功")
+		}
+		gold = e.char.Gold
+		if w.shopSell(e, butcher, itoa(data.EquipSlots)+"|6") || e.char.Gold != gold {
+			t.Fatal("全賣後重覆請求唔應再俾錢")
+		}
 	})
 }
 
