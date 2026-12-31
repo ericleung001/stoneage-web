@@ -214,3 +214,33 @@ func TestOfflineArmOutsideAreaRefused(t *testing.T) {
 	}
 	w.Leave(int(c.ID), cl)
 }
+
+// 越级封顶：1 级挂 100 级怪只按 11 级算；同级/低级怪收益不变；
+// 人物、出战宠、骑宠各自按自己等级 +10 封顶。
+func TestOfflineLevelCap(t *testing.T) {
+	oe := offlineEnemy{enemy: &data.Enemy{Exp: 3300}, weight: 1, level: 100}
+	if got := offlineCappedLevel(1, 100); got != 11 {
+		t.Fatalf("1 级封顶应为 11，得到 %d", got)
+	}
+	if got := offlineExpFor(oe, 1, 100); got != 363 {
+		t.Fatalf("1 级挂 100 级怪经验应按 11 级缩放为 363，得到 %d", got)
+	}
+	if got := offlineExpFor(oe, 100, 100); got != 3300 {
+		t.Fatalf("同级经验应不变 3300，得到 %d", got)
+	}
+	// 正常同级区：10 级人物/8 级宠打 10 级怪，封顶不生效
+	normal := offlineEnemy{enemy: &data.Enemy{Exp: 200}, weight: 1, level: 10}
+	if got := offlineExpFor(normal, 10, 10); got != 200 {
+		t.Fatalf("同级区经验应不变 200，得到 %d", got)
+	}
+	if got := offlineExpFor(normal, 8, 10); got != 200 {
+		t.Fatalf("宠 8 级打 10 级怪在 +10 内应不变 200，得到 %d", got)
+	}
+	// 宠物各自封顶：50 级宠挂 100 级怪按 60 级算，1 级骑宠按 11 级算
+	if got := offlineExpFor(oe, 50, 100); got != 1980 {
+		t.Fatalf("50 级宠封顶经验应为 1980，得到 %d", got)
+	}
+	if got := offlineCappedLevel(50, 100); got != 60 {
+		t.Fatalf("50 级封顶应为 60，得到 %d", got)
+	}
+}

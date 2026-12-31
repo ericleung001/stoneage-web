@@ -39,6 +39,31 @@ import (
 // 再乘 offlineRate 才是实际效率，预设 0.5 即每小时等效 15 场）。
 const offlineBattlesPerHour = 30
 
+// offlineLevelCapBonus：离线收益按「自身等级 +10」封顶敌人有效等级，防止低等级角色
+// 站到高级怪区越级白拿全额经验/石币/掉落。人物、出战宠、骑宠各自按自己等级封顶；
+// 已开始累积但未领取的记录在领取结算时同样套用（offlineCalc 是唯一结算入口）。
+const offlineLevelCapBonus = 10
+
+func offlineCappedLevel(recipientLevel, enemyLevel int) int {
+	return min(enemyLevel, recipientLevel+offlineLevelCapBonus)
+}
+
+// offlineExpFor 算一只敌人的离线经验：有效等级封顶后才算基础经验（固定经验的敌人
+// 按封顶比例缩放），再照原版等级差折算。
+func offlineExpFor(oe offlineEnemy, recipientLevel, enemyLevel int) int {
+	eff := offlineCappedLevel(recipientLevel, enemyLevel)
+	base := 0
+	if oe.temp != nil {
+		base = data.EnemyExp(oe.enemy, oe.temp, eff)
+	} else if oe.enemy.Exp > 0 {
+		base = oe.enemy.Exp
+	}
+	if oe.enemy.Exp != -1 && enemyLevel > eff && enemyLevel > 0 {
+		base = base * eff / enemyLevel
+	}
+	return battle.KillExp(base, recipientLevel, eff)
+}
+
 // offlineSnapshot 是开启/下线当刻的位置、等级与宠物栏位快照。
 func (w *World) offlineSnapshot(e *entity, startedAt int64) store.OfflineGrind {
 	o := store.OfflineGrind{AccountID: e.char.AccountID, CharID: e.char.ID,
@@ -259,21 +284,16 @@ func (w *World) offlineCalc(o store.OfflineGrind, now int64) offlineGain {
 	var totalWeight, expSum, petExpSum, rideExpSum, levelSum float64
 	for _, oe := range enemies {
 		lv := int(oe.level + 0.5)
-		base := 0
-		if oe.temp != nil {
-			base = data.EnemyExp(oe.enemy, oe.temp, lv)
-		} else if oe.enemy.Exp > 0 {
-			base = oe.enemy.Exp
-		}
 		totalWeight += oe.weight
-		expSum += oe.weight * float64(battle.KillExp(base, o.CharLevel, lv))
+		expSum += oe.weight * float64(offlineExpFor(oe, o.CharLevel, lv))
 		if o.PetSlot >= 0 {
-			petExpSum += oe.weight * float64(battle.KillExp(base, o.PetLevel, lv))
+			petExpSum += oe.weight * float64(offlineExpFor(oe, o.PetLevel, lv))
 		}
 		if o.RideSlot >= 0 && o.RideSlot != o.PetSlot {
-			rideExpSum += oe.weight * float64(battle.KillExp(base, o.RideLevel, lv))
+			rideExpSum += oe.weight * float64(offlineExpFor(oe, o.RideLevel, lv))
 		}
-		levelSum += oe.weight * oe.level
+		// 石币按人物封顶后的有效等级算，不按敌人真实等级。
+		levelSum += oe.weight * float64(offlineCappedLevel(o.CharLevel, lv))
 	}
 	if totalWeight <= 0 {
 		return offlineGain{Minutes: elapsed, Capped: g.Capped}
@@ -292,6 +312,10 @@ func (w *World) offlineCalc(o store.OfflineGrind, now int64) offlineGain {
 				oe := pickOfflineEnemy(enemies, totalWeight, rng)
 				for i, id := range oe.enemy.Items {
 					p := int(float64(oe.enemy.ItemProbs[i]) * r.OfflineRate)
+					// 掉落机率同样按人物封顶缩放：敌人远高于人物等级时按比例降低。
+					if lv := int(oe.level + 0.5); lv > o.CharLevel+offlineLevelCapBonus && lv > 0 {
+						p = p * (o.CharLevel + offlineLevelCapBonus) / lv
+					}
 					if p > 0 && id > 0 && rng.IntN(1000) < p {
 						g.ItemIDs = append(g.ItemIDs, id)
 						if len(g.ItemIDs) >= r.OfflineMaxItems {
