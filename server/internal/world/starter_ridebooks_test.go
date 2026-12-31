@@ -80,7 +80,7 @@ func TestStarterRideBooksBagFullDefers(t *testing.T) {
 	_, _ = claimer.ClaimStarterPack(t.Context(), c.AccountID, c.ID)
 	inv := &inventory{}
 	for i := data.EquipSlots; i < data.ItemSlots; i++ {
-		inv[i] = &Item{ID: 1234, Pile: 1}
+		inv[i] = &Item{ID: 13088, Pile: 1} // 騎乘書唔疊加，塞滿先係真滿
 	}
 	c.Items = inv.String()
 	cl := &fakeClient{}

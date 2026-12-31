@@ -172,18 +172,15 @@ func (w *World) poolItem(p, n *entity, slot int, pool []*Item) bool {
 	return true
 }
 
-// drawItem 是 NPC_PoolItemShop_DrawItem：取回第 k 件放进第一个空格，后面的往前补。
+// drawItem 是 NPC_PoolItemShop_DrawItem：取回第 k 件（消耗品疊入現有疊），后面的往前补。
 func (w *World) drawItem(p *entity, k int, pool []*Item) bool {
 	if k < 0 || k >= len(pool) {
 		return false
 	}
-	for i := data.EquipSlots; i < data.ItemSlots; i++ {
-		if p.inv[i] == nil {
-			p.inv[i] = pool[k]
-			p.char.Pool = poolString(append(pool[:k], pool[k+1:]...))
-			w.itemsChanged(p)
-			return true
-		}
+	if w.addItem(p.inv, pool[k]) < 0 {
+		return false
 	}
-	return false
+	p.char.Pool = poolString(append(pool[:k], pool[k+1:]...))
+	w.itemsChanged(p)
+	return true
 }

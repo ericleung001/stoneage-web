@@ -103,6 +103,25 @@ type Ingredient struct {
 	Value int
 }
 
+// ConsumableStackMax 是回復/食物類消耗品嘅疊加上限（原版資料 upinums 全空，
+// 即係每隻藥佔一格，新手包+禮包好易塞爆背包；Leung 2026-12-31 決定疊 99）。
+const ConsumableStackMax = 99
+
+// stackableConsumable：回復類消耗品（耐久藥/氣力藥/帶骨的肉等）先疊。
+// 只限「其他/料理」種類，唔疊裝備、騎乘書、陪練公仔同有次數道具，
+// 免得隨機能力值/改名/加工品合併時唔見咗個別差異。
+func stackableConsumable(d *ItemDef) bool {
+	if d.Type != ItemOther && d.Type != ItemDish {
+		return false
+	}
+	switch d.UseFunc {
+	case "ITEM_useRecovery", "ITEM_useMRecovery", "ITEM_useStatusRecovery",
+		"ITEM_useRessurect", "ITEM_ResAndDef", "ITEM_useCaptureUp":
+		return true
+	}
+	return false
+}
+
 // LoadItems 读取 gamedata/item/itemset6.txt。
 func LoadItems(dataDir string) (map[int]*ItemDef, error) {
 	lines, err := readLines(filepath.Join(dataDir, "item", "itemset6.txt"))
@@ -147,6 +166,9 @@ func LoadItems(dataDir string) (map[int]*ItemDef, error) {
 		d.AttackMin, d.AttackMax = min(d.AttackMin, d.AttackMax), max(d.AttackMin, d.AttackMax)
 		if d.SecretName == "" {
 			d.SecretName = d.Name
+		}
+		if stackableConsumable(d) && d.MaxPile < ConsumableStackMax {
+			d.MaxPile = ConsumableStackMax
 		}
 		if _, dup := out[d.ID]; !dup { // 原版：重复编号以第一个为准
 			out[d.ID] = d

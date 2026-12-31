@@ -303,18 +303,10 @@ func (w *World) pickOne(e *entity, o *entity) bool {
 	g := o.ground
 	switch o.kind {
 	case "item":
-		free := -1
-		for i := data.EquipSlots; i < data.ItemSlots; i++ {
-			if e.inv[i] == nil {
-				free = i
-				break
-			}
-		}
-		if free < 0 {
+		if w.addItem(e.inv, g.item) < 0 { // 消耗品會疊入現有疊，滿格都可能撿得
 			w.sysMsg(e, "道具栏已满。", colorWhite)
 			return true
 		}
-		e.inv[free] = g.item // 捡起来不会和同样的道具叠在一起
 		w.removeGround(o)
 		w.sysMsg(e, "拾获 "+o.name, colorWhite)
 		w.itemsChanged(e)

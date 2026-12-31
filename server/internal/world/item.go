@@ -68,24 +68,124 @@ func (w *World) newItem(def *data.ItemDef) *Item {
 	return it
 }
 
-// addItem 放进第一个空格（同种可堆叠的先叠上去），返回格位，满了回 -1（CHAR_addItemSpecificItemIndex）。
-func (w *World) addItem(inv *inventory, it *Item) int {
+// sameStack 兩件道具可唔可以疊埋一格：除數量外要完全一樣，
+// 改過名/加工/鑲嵌/有次數嘅唔同個別差異唔可以俾合併食咗。
+func sameStack(a, b *Item) bool {
+	if a.ID != b.ID || a.Mods != b.Mods || a.Arg != b.Arg || a.Uses != b.Uses || a.Used != b.Used ||
+		a.Dur != b.Dur || a.Crush != b.Crush || a.Merged != b.Merged || a.Name != b.Name ||
+		a.Inlay != b.Inlay || a.Memo != b.Memo {
+		return false
+	}
+	if (a.Magic == nil) != (b.Magic == nil) {
+		return false
+	}
+	return a.Magic == nil || *a.Magic == *b.Magic
+}
+
+// stackRoom 計 inv 仲放得落幾多件 it（現有同種疊嘅餘位 + 空格）。
+func (w *World) stackRoom(inv *inventory, it *Item) int {
 	def := w.game.Items[it.ID]
+	maxPile := 1
 	if def != nil && def.MaxPile > 1 {
-		for i := data.EquipSlots; i < data.ItemSlots; i++ {
-			if x := inv[i]; x != nil && x.ID == it.ID && x.count()+it.count() <= def.MaxPile {
-				x.Pile = x.count() + it.count()
-				return i
+		maxPile = def.MaxPile
+	}
+	room := 0
+	for i := data.EquipSlots; i < data.ItemSlots; i++ {
+		switch x := inv[i]; {
+		case x == nil:
+			room += maxPile
+		case maxPile > 1 && sameStack(x, it) && x.count() < maxPile:
+			room += maxPile - x.count()
+		}
+	}
+	return room
+}
+
+// addItem 放进道具栏（同种可堆叠的先叠上去，疊滿就分去下一疊/空格），返回第一格位。
+// 全部放得落先郁手（原子性：交易/派獎預檢靠呢點），放唔落回 -1 而且唔改 inv。
+func (w *World) addItem(inv *inventory, it *Item) int {
+	need := it.count()
+	if w.stackRoom(inv, it) < need {
+		return -1
+	}
+	def := w.game.Items[it.ID]
+	maxPile := 1
+	if def != nil && def.MaxPile > 1 {
+		maxPile = def.MaxPile
+	}
+	first := -1
+	if maxPile > 1 {
+		for i := data.EquipSlots; i < data.ItemSlots && need > 0; i++ {
+			if x := inv[i]; x != nil && sameStack(x, it) && x.count() < maxPile {
+				n := min(maxPile-x.count(), need)
+				x.Pile = x.count() + n
+				need -= n
+				if first < 0 {
+					first = i
+				}
 			}
 		}
 	}
-	for i := data.EquipSlots; i < data.ItemSlots; i++ {
+	for i := data.EquipSlots; i < data.ItemSlots && need > 0; i++ {
 		if inv[i] == nil {
-			inv[i] = it
-			return i
+			part := *it
+			part.Pile = min(maxPile, need)
+			inv[i] = &part
+			need -= part.Pile
+			if first < 0 {
+				first = i
+			}
 		}
 	}
-	return -1
+	return first
+}
+
+// mergeStacks 登入時將散開嘅同種消耗品疊埋（疊加功能上線前每隻藥佔一格），
+// 每疊最多 MaxPile，超額嘅留返下一疊；回傳有冇改動。
+func (w *World) mergeStacks(inv *inventory) bool {
+	changed := false
+	for i := data.EquipSlots; i < data.ItemSlots; i++ {
+		it := inv[i]
+		if it == nil {
+			continue
+		}
+		def := w.game.Items[it.ID]
+		if def == nil || def.MaxPile <= 1 {
+			continue
+		}
+		// 先將呢格超額部分分去空格（舊存檔理論上唔會超，防禦性處理）
+		for it.count() > def.MaxPile {
+			placed := false
+			for j := data.EquipSlots; j < data.ItemSlots; j++ {
+				if inv[j] == nil {
+					part := *it
+					part.Pile = min(def.MaxPile, it.count()-def.MaxPile)
+					inv[j] = &part
+					it.Pile = it.count() - part.Pile
+					changed, placed = true, true
+					break
+				}
+			}
+			if !placed {
+				break
+			}
+		}
+		// 再將後面同種嘅搬入呢疊
+		for j := i + 1; j < data.ItemSlots && it.count() < def.MaxPile; j++ {
+			x := inv[j]
+			if x == nil || !sameStack(x, it) {
+				continue
+			}
+			n := min(def.MaxPile-it.count(), x.count())
+			it.Pile = it.count() + n
+			x.Pile = x.count() - n
+			if x.Pile <= 0 {
+				inv[j] = nil
+			}
+			changed = true
+		}
+	}
+	return changed
 }
 
 // equipMods 是 ITEM_equipEffect：所有装备的能力加总。参数里写了"攻""防""敏""体""气""运""魅""回"的，那一项是百分比。
@@ -391,7 +491,7 @@ func (w *World) ItemMove(charID, from, to int) {
 			}
 		}
 		// 同种可堆叠的道具叠在一起
-		if other != nil && other.ID == it.ID && from >= data.EquipSlots && to >= data.EquipSlots {
+		if other != nil && sameStack(other, it) && from >= data.EquipSlots && to >= data.EquipSlots {
 			if def := w.game.Items[it.ID]; def != nil && def.MaxPile > 1 {
 				n := min(def.MaxPile-other.count(), it.count())
 				if n > 0 {
