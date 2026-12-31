@@ -194,7 +194,8 @@ func main() {
 	mux.Handle("/assets/", gzipped(http.StripPrefix("/assets/", http.FileServer(noListing{http.Dir(cfg.Assets)}))))
 	// 登入公告外置檔：每次請求即時讀 cfg.AnnounceFile，改檔唔使重啟/rebuild；檔唔存在回 404，client 用內置公告
 	mux.Handle("/announce.json", announceHandler(cfg.AnnounceFile))
-	// 客户端页面与脚本要求每次校验（no-cache），改完代码刷新即生效；资源文件不变，交给浏览器缓存
+	// 客户端页面与脚本 no-store 完全唔快取：no-cache 仍可 304 沿用舊版，
+	// 長開 tab／代理快取會令玩家用到舊 UI（例如賣出數量窗冇批量掣）；資源文件不变，交给浏览器缓存
 	clientFiles := gzipped(http.FileServer(noListing{http.Dir(cfg.Client)}))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ct, cc, ok := staticIconHeaders(r.URL.Path); ok {
@@ -203,7 +204,7 @@ func main() {
 			w.Header().Set("Content-Type", ct)
 			w.Header().Set("Cache-Control", cc)
 		} else {
-			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		clientFiles.ServeHTTP(w, r)
 	}))
@@ -243,7 +244,7 @@ func main() {
 }
 
 // staticIconHeaders 回 favicon / PWA icon 同 manifest 嘅 Content-Type 與 Cache-Control。
-// 其他 client 檔案唔入呢度，維持 no-cache 每次校验。
+// 其他 client 檔案唔入呢度，維持 no-store 唔快取。
 func staticIconHeaders(path string) (contentType, cacheControl string, ok bool) {
 	switch path {
 	case "/favicon.ico":
