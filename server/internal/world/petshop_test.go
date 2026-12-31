@@ -151,3 +151,86 @@ func TestPetSkillShop(t *testing.T) {
 		}
 	})
 }
+
+// 寄放固定 30 格（唔跟转生）：0–5 转都 30；舊角色已寄放 15 只照常保留仲可以再寄；
+// 領回清單每頁 5 只，30 只分 6 頁，最後一頁（第 26–30 只）領得返。
+func TestPetPoolFixed30(t *testing.T) {
+	w, db, g := setup(t)
+	n := findNPC(t, w, "PetShop", "ps_1003_12_13")
+	ene := petEnemy(t, g, 1)
+	c, cl := besideNPC(t, w, db, "pool30", n)
+	id := int(c.ID)
+	slot := givePet(t, w, id, ene, 3)
+	cl.take()
+	w.Do(func() {
+		e := w.players[id]
+		for trans := 0; trans <= 5; trans++ {
+			e.char.Trans = trans
+			if got := poolLimit(e); got != 30 {
+				t.Errorf("%d 转寄放上限应为 30，得到 %d", trans, got)
+			}
+		}
+		e.char.Trans = 0
+		// 舊存檔：已寄放 15 只（舊上限），新上限下唔會唔見、仲有位再寄
+		for i := 0; i < 15; i++ {
+			cp := *e.pets.Pets[slot]
+			cp.FreeName = "舊寵" + strconv.Itoa(i+1)
+			e.pets.Pool = append(e.pets.Pool, &cp)
+		}
+		if len(e.pets.Pool) != 15 || poolFree(e) != 15 {
+			t.Errorf("舊寄放 15 只应保留且仲有位：pool=%d free=%d", len(e.pets.Pool), poolFree(e))
+		}
+		for i := 15; i < 30; i++ {
+			cp := *e.pets.Pets[slot]
+			cp.FreeName = "新寵" + strconv.Itoa(i+1)
+			e.pets.Pool = append(e.pets.Pool, &cp)
+		}
+		if poolFree(e) != -1 {
+			t.Errorf("寄满 30 只应冇空位，free=%d", poolFree(e))
+		}
+		// 分頁：第 1 頁有下一頁；最後一頁（page 5）有上一頁、冇下一頁，列第 26–30 只
+		btn, text := w.drawPetList(e, 0)
+		if btn&BtnNext == 0 || !strings.Contains(text, "舊寵1") {
+			t.Errorf("第 1 頁应有下一頁同第 1 只：btn=%d text=%q", btn, text)
+		}
+		btn, text = w.drawPetList(e, 5)
+		if btn&BtnPrev == 0 || btn&BtnNext != 0 || !strings.Contains(text, "新寵30") {
+			t.Errorf("最後一頁应有上一頁、冇下一頁、列第 30 只：btn=%d text=%q", btn, text)
+		}
+	})
+	// 經 NPC 領回最後一隻（第 6 頁第 5 項）：身上先清空格
+	w.Do(func() { w.players[id].pets.Pets[slot] = nil })
+	w.Talk(id, n.id)
+	win, _ := find[*proto.NpcWindow](cl.take())
+	w.NpcWindowReply(id, n.id, win.Seq, 0, "2") // 领取宠物
+	win, _ = find[*proto.NpcWindow](cl.take())
+	for page := 0; page < 5; page++ {
+		w.NpcWindowReply(id, n.id, win.Seq, BtnNext, "")
+		win, _ = find[*proto.NpcWindow](cl.take())
+	}
+	if win == nil || !strings.Contains(win.Text, "新寵30") {
+		t.Fatalf("翻到最後一頁应见到第 30 只：%+v", win)
+	}
+	w.NpcWindowReply(id, n.id, win.Seq, 0, "5")
+	win, _ = find[*proto.NpcWindow](cl.take())
+	if win == nil || !strings.Contains(win.Text, "领回[新寵30]") {
+		t.Fatalf("应问领回第 30 只：%+v", win)
+	}
+	w.NpcWindowReply(id, n.id, win.Seq, BtnYes, "")
+	cl.take()
+	w.Do(func() {
+		e := w.players[id]
+		if len(e.pets.Pool) != 29 {
+			t.Errorf("领回后寄放应剩 29 只，得到 %d", len(e.pets.Pool))
+		}
+		found := false
+		for _, p := range e.pets.Pets {
+			if p != nil && p.FreeName == "新寵30" {
+				found = true
+			}
+		}
+		if !found {
+			t.Error("第 30 只应领回身上")
+		}
+	})
+}
