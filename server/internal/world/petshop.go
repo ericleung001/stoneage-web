@@ -25,7 +25,7 @@ const (
 )
 
 const (
-	PoolPetMax  = 15 // CHAR_MAXPOOLPETHAVE（_ADD_POOL_ITEM）
+	PoolPetMax  = 30 // 寄放固定 30 格（Leung 2026-12-31；原版 CHAR_MAXPOOLPETHAVE 15）
 	petCostPer  = 10 // PETCOST
 	poolPerPage = 5  // NPC_getDrawPet 的 LINENUM
 )
@@ -45,8 +45,8 @@ func petShopMsg(n *entity, key string) string {
 	return "\n\n" + npcText(s)
 }
 
-// poolLimit：能寄放的数量是 转生次数×2 + 5（NPC_getDrawPet）。
-func poolLimit(e *entity) int { return min(PoolPetMax, e.char.Trans*2+5) }
+// poolLimit：寄放固定 30 格，唔跟转生次数（原版转生×2+5、上限15）。
+func poolLimit(e *entity) int { return PoolPetMax }
 
 // poolFree 是 CHAR_getCharPoolPetElement：寄放栏的第一个空位，满了回 -1。
 func poolFree(e *entity) int {
