@@ -270,6 +270,25 @@ func LoadBattle(dataDir string) (*BattleData, error) {
 		d.LevelExp = append(d.LevelExp, num(f[1], 0))
 	}
 
+	// 新手洞4隻新暴龍平衡（Leung 2027-01-01 批准大幅降低）：原版普通怪權重50+50、暴龍各1，
+	// 指定一隻約2.5%一場又易捉，強過新手送寵。普通怪權重改700+700，暴龍維持1，
+	// 指定一隻約0.25%一場；捕獲值封頂2（原版-1/-5嗰兩隻維持更難，11嗰兩隻降到2）。
+	// 只影響之後遇敵/捕捉，已捉到嘅寵物不變。
+	for _, gid := range []int{1128, 1129} {
+		if g := d.Groups[gid]; g != nil {
+			for i, id := range g.Enemies {
+				if id < 1644 || id > 1647 {
+					g.Probs[i] = 700
+				}
+			}
+		}
+	}
+	for _, tempNo := range []int{811, 812, 813, 814} {
+		if t := d.Temps[tempNo]; t != nil && t.Get > 2 {
+			t.Get = 2
+		}
+	}
+
 	if d.Skills, err = loadSkills(filepath.Join(dir, "petskill2.txt")); err != nil {
 		return nil, err
 	}
