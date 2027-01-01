@@ -47,7 +47,8 @@ var npcFunctions = map[string]string{"npcgen_man": "TownPeople", "npcgen_signboa
 	"windowman": "Windowman", "npcgen_savepoint": "SavePoint", "npcgen_timeman": "TimeMan",
 	"npcgen_shop": "ItemShop", "npcgen_limitshop": "ItemShop", "npcgen_poolitemshop": "PoolItemShop",
 	"npcgen_dengon": "Dengon", "bankman": "Bankman", "npcgen_charm": "Charm", "luckyman": "LuckyMan", "npcgen_janken": "Janken",
-	"bus": "Bus", "airplane": "Airplane", "npc_transmigration": "Transmigration"}
+	"bus": "Bus", "airplane": "Airplane", "npc_transmigration": "Transmigration",
+	"devilpk": "NPCEnemy"} // devilpk：h5 資料缺 devil.template，照 8.0 party/devil 模板補 NPCEnemy（監牢警衛）
 
 // Implemented 是已经做了对话的 functionset（名字照原版 npc/*.c 的 NPC_<名字>Talked）。
 var Implemented = map[string]bool{"TownPeople": true, "SignBoard": true, "WindowHealer": true, "Healer": true, "WarpMan": true,

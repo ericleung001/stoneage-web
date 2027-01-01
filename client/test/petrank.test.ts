@@ -40,6 +40,7 @@ const species: PetRankSpecies[] = [
 ok(filterSpecies(species, "").length === 3, "空搜尋全部品種");
 ok(filterSpecies(species, "乌").length === 2, "搜尋「乌」中兩個");
 ok(filterSpecies(species, "不存在").length === 0, "搜尋唔存在回空");
+ok(filterSpecies([{ species: 9, name: "巴朵兰恩", count: 1, sprite: 1 }], "巴朵蘭恩").length === 1, "繁體搜尋簡體品種名");
 
 // 捲動夾位
 ok(clampSpeciesScroll(-5, 100) === 0, "捲動唔負數");

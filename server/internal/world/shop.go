@@ -143,7 +143,7 @@ func (w *World) shopTalk(p, n *entity, talk string) {
 			return false
 		}
 		for _, w := range strings.Split(list, ",") {
-			if w != "" && strings.Contains(talk, w) {
+			if w != "" && zhContains(talk, w) {
 				return true
 			}
 		}

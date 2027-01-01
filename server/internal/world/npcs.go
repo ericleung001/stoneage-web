@@ -99,7 +99,7 @@ func (w *World) checkWarpMsg(p, n *entity, arg, talk string) int {
 	if !ok {
 		return 0
 	}
-	if word != talk {
+	if !zhEqual(word, talk) {
 		return 1
 	}
 	// 说对了暗语：参数写了 CHECKPARTY（不是 FALSE）才检查组队（旧式传送员在说话时已经查过）
@@ -130,6 +130,18 @@ func (w *World) checkWarpMsg(p, n *entity, arg, talk string) int {
 // （没写时是"无法加入团队。请解散团队。"）；队长问的时候全队都收到，队员问的时候只有自己。
 func (w *World) warpPartyOK(p, n *entity, arg string) bool {
 	if p.party == nil {
+		return true
+	}
+	// 陪練唔擋傳送員：隊伍只有自己同自己嘅陪練就照用（陪練跟隨傳送）；
+	// 有真人隊友先擋（原版組隊不能用傳送員）。
+	companionOnly := true
+	for _, m := range p.party.slots {
+		if m != nil && m != p && m.companionOf != p {
+			companionOnly = false
+			break
+		}
+	}
+	if companionOnly {
 		return true
 	}
 	msg, ok := data.ArgField(arg, "PartyMsg")
