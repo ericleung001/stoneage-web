@@ -276,7 +276,7 @@ export class ItemWindow {
       const it = pet && s < PET_ITEM_SLOTS ? pet.items.find((i) => i.slot === s) : this.item(s);
       const mixing = this.anim?.carried.has(s) || (this.anim && this.anim.state !== "move" && this.anim.state !== "end" && this.mix.has(s));
       if (it && s !== this.held && !mixing) ui.image(it.image, x, y);
-      if (it && this.mix.has(s) && !mixing) ui.text(x - 17, y, MIX_LABEL[this.mix.get(s)!.kind] + (this.mix.get(s)!.count > 1 ? `×${this.mix.get(s)!.count}` : ""), FONT.WHITE);
+      if (it && this.mix.has(s) && !mixing) ui.text(x - 24, y - 24, MIX_LABEL[this.mix.get(s)!.kind] + (this.mix.get(s)!.count > 1 ? `×${this.mix.get(s)!.count}` : ""), FONT.WHITE); // 左上角，唔同右下疊數疊住
       if (this.bulkMode && this.bulkSel.has(s)) { ui.box(x - 24, y - 24, x + 26, y + 23, FONT.RED, false); ui.text(x - 22, y - 24, "✓", FONT.RED); }
       if (on && ui.mouse.rightClicked && it && s >= EQUIP_SLOTS && this.held < 0 && !this.bulkMode) this.toggleMix(s, it, ui.mouse.shift);
       if (it && it.pile > 1) ui.text(x + 10, y, String(it.pile), FONT.WHITE);
