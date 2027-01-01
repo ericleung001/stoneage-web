@@ -279,9 +279,13 @@ func (w *World) sendInventory(e *entity) {
 // flags 是原版的 flg：1 能宠物邮寄、2 能加工（CANMERGEFROM）、4 料理、8 金属、16 宝石、32 耐久不满（能修复）；
 // alch 是精炼用的素材名（只有一种成分时是那一种，否则"杂"）；merged 是加工出来的（名字画黄色）。
 func invItem(slot int, it *Item, def *data.ItemDef) proto.InvItem {
-	x := proto.InvItem{Slot: slot, ID: it.ID, Name: def.Name, Image: def.Image, Memo: def.Memo,
+	image := def.Image
+	if it.ID == 26000 || it.ID == 26001 || (it.ID >= 19005 && it.ID <= 19008) {
+		image = 24176 // 莊園騎乘書／證明石 icon
+	}
+	x := proto.InvItem{Slot: slot, ID: it.ID, Name: def.Name, Image: image, Memo: def.Memo,
 		Level: def.Level, Pile: it.count(), Type: def.Type, Field: def.Field, Target: def.Target,
-		Usable: def.UseFunc != "" && (def.Type == data.ItemOther || def.Type == data.ItemDish), Equip: data.EquipSlot(def.Type),
+		Usable: (def.UseFunc != "" || (it.ID >= 19005 && it.ID <= 19008)) && (def.Type == data.ItemOther || def.Type == data.ItemDish || (it.ID >= 19005 && it.ID <= 19008)), Equip: data.EquipSlot(def.Type),
 		Params: itemParams(def, it), Damage: itemDamage(def, it), Merged: it.Merged, Alch: "杂", Jigsaw: jigsawArg(it, def)}
 	if it.Name != "" {
 		x.Name = it.Name

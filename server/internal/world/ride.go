@@ -310,3 +310,39 @@ func (w *World) ridermanReply(p, n *entity, seq, button int, sel string) {
 	}
 	w.windowmanOpen(p, n, next)
 }
+
+// 莊園騎乘書修復（Leung 2027-01-01 批准）：秘書直接俾騎乘書，唔再俾證明石；
+// 光明精靈家族左迪洛斯書 26000（藍暴，證書位 8），黑暗巴朵蘭恩書 26001（紅暴，位 9）。
+// 已有證明石 19005-19008 照用得：奇數村學左迪洛斯、偶數村學巴朵蘭恩。
+func manorRideBook(sprite int) int {
+	if sprite == 1 {
+		return 26001
+	}
+	return 26000
+}
+
+func proofStoneLicence(id int) (int, bool) {
+	if id < 19005 || id > 19008 {
+		return 0, false
+	}
+	if id%2 == 1 {
+		return 8, true
+	}
+	return 9, true
+}
+
+func (w *World) useProofStone(e *entity, slot int) {
+	bit, ok := proofStoneLicence(e.inv[slot].ID)
+	if !ok {
+		return
+	}
+	e.pets.Licence[0] |= 1 << bit
+	name := "左迪洛斯"
+	if bit == 9 {
+		name = "巴朵蘭恩"
+	}
+	w.sysMsg(e, fmt.Sprintf("學習了新的騎寵 (%s)。", name), colorYellow)
+	e.inv[slot] = nil
+	w.itemsChanged(e)
+	w.petsChanged(e)
+}
