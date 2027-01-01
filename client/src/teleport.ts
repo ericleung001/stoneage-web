@@ -6,7 +6,6 @@ export interface TeleportDest {
 }
 
 export const TELEPORT_DESTS: TeleportDest[] = [
-  { id: "t815", cat: "town", name: "新手村", min: 1, max: 10, note: "新手起點" },
   { id: "t1000", cat: "town", name: "萨姆吉尔村", min: 0, max: 0, note: "商店齊全" },
   { id: "t1100", cat: "town", name: "柯奥村", min: 0, max: 0, note: "" },
   { id: "t1200", cat: "town", name: "柯尔克村", min: 0, max: 0, note: "" },

@@ -80,6 +80,8 @@ func (w *World) NpcWindowReply(charID, npcID, seq, button int, data string) {
 			w.savePointReply(p, n, seq, button)
 		case "ItemShop":
 			w.shopReply(p, n, seq, button, data)
+		case statResetFunction:
+			w.statResetReply(p, n, button)
 		case "PoolItemShop":
 			w.poolShopReply(p, n, seq, data)
 		case "Dengon":
