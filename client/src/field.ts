@@ -12,6 +12,15 @@ import { loadFloor, saveFloor, type MapRecord } from "./mapcache.ts";
 import type { Quad } from "./renderer.ts";
 
 export const MOVE: [number, number][] = [[-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1]];
+
+/** 點擊講嘢時喺重疊圖框入面揀對象：NPC／地上寵物優先過玩家／陪練，揀最靠前（最後）嗰個。 */
+export function pickTalkActor<T extends { kind: string }>(rects: [T, number, number, number, number][], x: number, y: number): T | null {
+  for (let i = rects.length - 1; i >= 0; i--) {
+    const [a, x1, y1, x2, y2] = rects[i];
+    if ((a.kind === "npc" || a.kind === "pet") && x >= x1 && x < x2 && y >= y1 && y < y2) return a;
+  }
+  return null;
+}
 export let STEP_MS = 260;     // 自己每走一格的时长；原版 260 ms（服务端最短 200 ms，留出余量），服务端按 rules.walkSpeed 缩放后在 EnterFloor.step 送来
 export function setStepMs(ms: number) { if (ms >= 50 && ms <= 2000) STEP_MS = ms; }
 const VIEW = 17; // 闊螢幕 1280 可見格至約 ±16.3，留餘量（server MapReq 上限 64）              // 请求地图的半径
@@ -590,6 +599,18 @@ export class Field {
     for (let i = this.actorRects.length - 1; i >= 0; i--) {
       const [a, x1, y1, x2, y2] = this.actorRects[i];
       if (x >= x1 && x < x2 && y >= y1 && y < y2) return a;
+    }
+    return null;
+  }
+
+  /** 點擊講嘢嘅對象：貼身時陪練／其他玩家嘅圖框會同 NPC 重疊，
+   *  actorAt 揀咗佢哋就會變成行路、講唔到嘢（玩家回報：離遠撳得，行埋去轉身撳唔得）。
+   *  呢度優先揀 NPC／地上寵物；圖框冇中就用點擊嗰格上面嘅 NPC／寵物兜底。 */
+  talkActorAt(x: number, y: number, gx: number, gy: number): Actor | null {
+    const hit = pickTalkActor(this.actorRects, x, y);
+    if (hit) return hit;
+    for (const a of this.actors.values()) {
+      if (a.x === gx && a.y === gy && (a.kind === "npc" || a.kind === "pet")) return a;
     }
     return null;
   }
