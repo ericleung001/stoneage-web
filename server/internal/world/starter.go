@@ -6,7 +6,7 @@ package world
 //	        經 store 台賬（starter_pack_claims）原子防重複，重登/重部署唔會再派。
 //	        背包放唔下就唔消耗資格，整理好下次上線再派（唔會唔見）。
 //	陪練公仔  道具欄點擊免費召喚一名「金牌陪練」入隊助戰：唔消耗公仔、無限時、
-//	        最多同時 DollMax 名（預設 2），隊長踢走後可再點擊召喚。
+//	        最多同時 DollMax 名（預設 4，填滿5人隊），隊長踢走後可再點擊召喚。
 //	        等級與轉生跟主人一樣，但最多 0轉100級（主人超過上限陪練停喺 0轉100級），
 //	        數值按等級/轉生即時換算，唔使練、唔畢業。
 //	        唔可以打排位（PvP 擂台）、決鬥/亂鬥、世界 Boss；普通遇敵同 NPC 戰鬥照入。
@@ -39,7 +39,7 @@ const companionIDBase = 2_000_000
 func dollDef() *data.ItemDef {
 	return &data.ItemDef{
 		ID: DollItemID, Name: "陪練公仔", SecretName: "陪練公仔",
-		Memo:       "點擊免費召喚1名「金牌陪練」永久入隊助戰（不消耗公仔、不限時間，最多同時2名；可隨時踢除並再次點擊召喚，不可打排位及亂鬥）。陪練等級與轉生跟主人一樣。",
+		Memo:       "點擊免費召喚1名「金牌陪練」永久入隊助戰（不消耗公仔、不限時間，最多同時4名，隊長加4名陪練填滿5人隊；有真人隊友時按隊伍空位計；可隨時踢除並再次點擊召喚，不可打排位及亂鬥）。陪練等級與轉生跟主人一樣。",
 		UseFunc:    dollUseFunc,
 		Image:      24316, // 願藏娃娃圖示
 		Type:       data.ItemOther,
@@ -98,10 +98,10 @@ func (w *World) starter() starterStore {
 func (w *World) starterCfg() StarterConfig {
 	cfg := w.Rules.Starter
 	if cfg.DollMax < 1 {
-		cfg.DollMax = 2
+		cfg.DollMax = 4
 	}
-	if cfg.DollMax > 2 {
-		cfg.DollMax = 2
+	if cfg.DollMax > 4 {
+		cfg.DollMax = 4
 	}
 	if cfg.DollLevelCap < 1 || cfg.DollLevelCap > MaxLevel {
 		cfg.DollLevelCap = 100
