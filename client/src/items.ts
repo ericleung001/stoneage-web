@@ -43,7 +43,7 @@ interface MixAnim {
   target: number;        // 正在走去的格位
   last: boolean;         // 走去的是最后的空格（delta == 1）
   state: "move" | "spin" | "wait" | "end";
-  dir: number; carried: Set<number>; slots: number[];
+  dir: number; carried: Set<number>; slots: number[]; sendSlots: number[];
   spins: number; goal: number; wait: number; gap: number; phase: number;
   tick: number; animAt: number;
 }
@@ -113,7 +113,7 @@ export class ItemWindow {
   private held = -1;     // 拿着的道具：格位；宠物页里小于 7 的是宠物身上的那一格
   private petPage = false; // g_bPetItemWndFlag
   private selPet = -1;     // nSelectPet：宠物页显示的宠物格位
-  private mix = new Map<number, number>(); // ItemBuffer.mixFlag：格位 → 标记种类（MIX）
+  private mix = new Map<number, { kind: number; count: number }>(); // 格位 → 标记种类（MIX）+ 数量（疊加材料右鍵加、Shift+右鍵減）
   private anim: MixAnim | null = null;     // pActPet2：合成中的宠物
   private jigsaw = -1;                     // JigsawIdx：打开着的拼图底板格位（-1 没开）
   private lastClick = { slot: -1, at: 0 };
@@ -276,9 +276,9 @@ export class ItemWindow {
       const it = pet && s < PET_ITEM_SLOTS ? pet.items.find((i) => i.slot === s) : this.item(s);
       const mixing = this.anim?.carried.has(s) || (this.anim && this.anim.state !== "move" && this.anim.state !== "end" && this.mix.has(s));
       if (it && s !== this.held && !mixing) ui.image(it.image, x, y);
-      if (it && this.mix.has(s) && !mixing) ui.text(x - 17, y, MIX_LABEL[this.mix.get(s)!], FONT.WHITE);
+      if (it && this.mix.has(s) && !mixing) ui.text(x - 17, y, MIX_LABEL[this.mix.get(s)!.kind] + (this.mix.get(s)!.count > 1 ? `×${this.mix.get(s)!.count}` : ""), FONT.WHITE);
       if (this.bulkMode && this.bulkSel.has(s)) { ui.box(x - 24, y - 24, x + 26, y + 23, FONT.RED, false); ui.text(x - 22, y - 24, "✓", FONT.RED); }
-      if (on && ui.mouse.rightClicked && it && s >= EQUIP_SLOTS && this.held < 0 && !this.bulkMode) this.toggleMix(s, it);
+      if (on && ui.mouse.rightClicked && it && s >= EQUIP_SLOTS && this.held < 0 && !this.bulkMode) this.toggleMix(s, it, ui.mouse.shift);
       if (it && it.pile > 1) ui.text(x + 10, y, String(it.pile), FONT.WHITE);
       if (on) {
         ui.box(x - 24, y - 24, x + 26, y + 23, boxColor(), false); // MakeHitBox(defX - 24, defY - 24, defX + 26, defY + 23)
@@ -386,12 +386,20 @@ export class ItemWindow {
   }
 
   /** 右键标记 / 取消（menu.cpp MOUSE_RIGHT_CRICK 的 mixFlag 处理） */
-  private toggleMix(slot: number, it: InvItem) {
+  private toggleMix(slot: number, it: InvItem, shift = false) {
     if (this.anim) return;
-    if (this.mix.has(slot)) {
-      // 取消；精炼的只剩这一个时改成合成（原版的写法）
-      if (this.mix.get(slot) === MIX.ALCHEMIST && this.mix.size === 1) this.mix.set(slot, MIX.MERGE);
-      else this.mix.delete(slot);
+    const cur = this.mix.get(slot);
+    if (cur) {
+      const qtyKind = cur.kind === MIX.MERGE || cur.kind === MIX.COOK || cur.kind === MIX.ALCHEMIST;
+      if (shift) { // Shift+右鍵減1，減到0取消
+        if (cur.count > 1) cur.count--;
+        else if (cur.kind === MIX.ALCHEMIST && this.mix.size === 1) this.mix.set(slot, { kind: MIX.MERGE, count: 1 });
+        else this.mix.delete(slot);
+      } else if (qtyKind && cur.count < Math.max(1, it.pile)) cur.count++; // 右鍵加1，上限係嗰疊數量
+      else if (Math.max(1, it.pile) <= 1 || !qtyKind) { // 唔疊嘅再撳取消（原版）；精炼只剩一个改合成
+        if (cur.kind === MIX.ALCHEMIST && this.mix.size === 1) this.mix.set(slot, { kind: MIX.MERGE, count: 1 });
+        else this.mix.delete(slot);
+      } // 已標記成疊：唔再加，Shift+右鍵減
       return;
     }
     const first = [...this.mix.entries()].sort((a, b) => a[0] - b[0])[0];
@@ -403,12 +411,12 @@ export class ItemWindow {
       else if (this.hasSkill(202) && it.flags & ITEM_FLAG.MIX && it.alch !== "杂") f = MIX.ALCHEMIST;
       else if (this.hasSkill(200) && it.flags & ITEM_FLAG.MIX) f = MIX.MERGE;
     } else {
-      const flag = first[1];
+      const flag = first[1].kind;
       if (it.flags & ITEM_FLAG.COOKING) f = flag === MIX.COOK ? MIX.COOK : 0;
       else if (flag === MIX.ALCHEMIST) f = it.alch === this.item(first[0])?.alch ? MIX.ALCHEMIST : 0;
       else if (flag === MIX.MERGE || flag === MIX.INSLAY || flag === MIX.FIX) f = flag;
     }
-    if (f) this.mix.set(slot, f);
+    if (f) this.mix.set(slot, { kind: f, count: 1 });
   }
 
   /**
@@ -417,10 +425,12 @@ export class ItemWindow {
   startMix(pet: PetInfo, sk: PetSkill): boolean {
     const kind = MIX_SKILL[sk.id];
     if (kind === undefined || this.anim) return false;
-    const slots = [...this.mix.entries()].filter(([, f]) => f === kind).map(([s]) => s).sort((a, b) => a - b);
-    if (slots.length < 2) return false;
+    const picked = [...this.mix.entries()].filter(([, m]) => m.kind === kind).sort((a, b) => a[0] - b[0]);
+    const slots = picked.map(([s]) => s);
+    const sendSlots = picked.flatMap(([s, m]) => Array(m.count).fill(s) as number[]);
+    if (sendSlots.length < 2) return false;
     this.anim = { pet: pet.slot, skill: sk.slot, sprite: pet.sprite, x: 750, y: 240, spd: 11, target: slots[0], last: false,
-      state: "move", dir: 0, carried: new Set(), slots: [...this.mix.keys()].sort((a, b) => a - b),
+      state: "move", dir: 0, carried: new Set(), slots, sendSlots,
       spins: 0, goal: 0, wait: 0, gap: 15, phase: 0, tick: performance.now(), animAt: performance.now() };
     return true;
   }
@@ -475,7 +485,7 @@ export class ItemWindow {
       } else { a.dir = (a.dir + 7) % 8; a.phase++; }
       if (a.spins >= a.goal) {
         a.state = "wait";
-        this.host.petSkill(a.pet, a.skill, a.slots.join("|"));
+        this.host.petSkill(a.pet, a.skill, a.sendSlots.join("|"));
       }
       return;
     }

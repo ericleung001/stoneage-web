@@ -95,11 +95,11 @@ func (w *World) PetSkillUse(charID, petSlot, skill int, arg string) {
 	})
 }
 
-// mergeSlots 拆开 "格位|格位|…"（getStringFromIndexWithDelim + atoi，最多 15 个）；只认道具栏的格位，其他的当作没有（-1）。
+// mergeSlots 拆开 "格位|格位|…"（最多 200 个，疊加材料同格重複代表數量）；只认道具栏的格位，其他的当作没有（-1）。
 func mergeSlots(arg string) []int {
 	var out []int
 	for i, s := range strings.Split(arg, "|") {
-		if i >= data.BagSlots {
+		if i >= 200 {
 			break
 		}
 		n := data.Atoi(s)
@@ -132,10 +132,14 @@ func (w *World) petMerge(e *entity, p *Pet, slots []int) int {
 			w.sysMsg(e, fmt.Sprintf("似乎对%s没有兴趣。", def.Name), colorWhite)
 			continue
 		}
+		n := 0
 		for _, u := range used {
 			if u == s {
-				return 0 // 同一格选了两次（Merge Collision）
+				n++
 			}
+		}
+		if n >= e.inv[s].count() {
+			return 0 // 標記數量超過嗰疊數量
 		}
 		defs, used = append(defs, def), append(used, s)
 	}

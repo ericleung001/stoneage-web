@@ -40,7 +40,7 @@ export interface Box { x1: number; y1: number; x2: number; y2: number; color: st
 export interface Pic { canvas: HTMLCanvasElement; x: number; y: number; }
 
 export class Mouse {
-  x = -1; y = -1; down = false; clicked = false; rightClicked = false;
+  x = -1; y = -1; down = false; clicked = false; rightClicked = false; shift = false;
   downAt = 0; // 左键按下的时刻（原版 mouseLeftPushTime 用）
   attach(canvas: HTMLCanvasElement) {
     // Pointer Events 統一滑鼠 / 觸控 / 筆：手機點按就是左鍵點擊（選單、NPC、點擊移動照常），
@@ -61,7 +61,7 @@ export class Mouse {
       }
       pos(e);
       if (e.button === 0) { this.down = true; this.clicked = true; this.downAt = performance.now(); }
-      if (e.button === 2) this.rightClicked = true;
+      if (e.button === 2) { this.rightClicked = true; this.shift = e.shiftKey; }
     });
     const up = (e: PointerEvent) => {
       if (e.pointerId === activePointer) activePointer = -1;
