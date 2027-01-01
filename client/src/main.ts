@@ -1004,8 +1004,8 @@ class FieldScreen implements Screen {
     } else if (mouse.clicked && grid && now - this.moveTick >= 250) {
       // 单击：点到 NPC（或地上的宠物）就走过去说话，点地面就走到那一格（两次点击至少间隔 250ms，MOVE_CLICK_WAIT_TIME）
       this.moveTick = now;
-      const npc = f.actorAt(mouse.x, mouse.y);
-      if (npc && (npc.kind === "npc" || npc.kind === "pet")) { this.talkTarget = npc.id; f.target = [npc.x, npc.y]; } // 地上的宠物也能点来说话（PET_Talkfunc）
+      const npc = f.talkActorAt(mouse.x, mouse.y, grid[0], grid[1]);
+      if (npc) { this.talkTarget = npc.id; f.target = [npc.x, npc.y]; } // 地上的宠物也能点来说话（PET_Talkfunc）；貼身時唔俾陪練圖框遮住 NPC
       else { this.talkTarget = null; f.target = grid; }
     }
     // 地上的东西：滑鼠停着时下方显示名字（道具名、"N Stone"、宠物"名字  Lv：N"）
