@@ -312,14 +312,16 @@ func (w *World) ridermanReply(p, n *entity, seq, button int, sel string) {
 }
 
 // 莊園騎乘書修復（Leung 2027-01-01 批准）：秘書直接俾騎乘書，唔再俾證明石；
-// 光明精靈家族左迪洛斯書 26000（藍暴，證書位 8），黑暗巴朵蘭恩書 26001（紅暴，位 9）。
+// 原版 itemset6：26000=巴朵蘭恩騎乘書（紅暴，RIDE_PET9，證書位 9），
+// 26001=左迪洛斯騎乘書（藍暴，RIDE_PET8，證書位 8）。光明精靈家族派藍暴書 26001，
+// 黑暗精靈家族派紅暴書 26000（2027-01-01 修正：之前兩個 ID 寫反，派錯色）。
 // 已有證明石 19005-19008 照用得，同秘書統一跟家族守護精靈分（原版 Pointpetlist：
 // 四個莊園都係藍暴+紅暴，唔係按村分色），唔再按證明石編號奇偶分。
 func manorRideBook(sprite int) int {
 	if sprite == 1 {
-		return 26001
+		return 26000
 	}
-	return 26000
+	return 26001
 }
 
 func isProofStone(id int) bool { return id >= 19005 && id <= 19008 }

@@ -105,7 +105,7 @@ func TestStarterPackBagFullDefers(t *testing.T) {
 	})
 }
 
-// 陪練：點擊召喚最多 2 名、踢走再召喚、等級跟主人但最多 0轉100級、唔入 PvP/世界Boss 名單。
+// 陪練：點擊召喚最多 4 名填滿5人隊、踢走再召喚、等級跟主人但最多 0轉100級、唔入 PvP/世界Boss 名單。
 func TestCompanionSummonCapKick(t *testing.T) {
 	w, db, _ := setup(t)
 	w.Rules.Starter.Enabled = true
@@ -115,7 +115,7 @@ func TestCompanionSummonCapKick(t *testing.T) {
 	cl := &fakeClient{}
 	w.Enter(c, cl)
 	cl.take()
-	// 搵公仔格位點擊三次
+	// 搵公仔格位點擊五次（第五次超上限/隊伍已滿）
 	dollSlot := -1
 	w.Do(func() {
 		e := w.players[int(c.ID)]
@@ -129,14 +129,14 @@ func TestCompanionSummonCapKick(t *testing.T) {
 	if dollSlot < 0 {
 		t.Fatal("新手包應有陪練公仔")
 	}
-	w.ItemUse(int(c.ID), dollSlot, 0)
-	w.ItemUse(int(c.ID), dollSlot, 0)
-	w.ItemUse(int(c.ID), dollSlot, 0) // 第三次超上限
+	for i := 0; i < 5; i++ {
+		w.ItemUse(int(c.ID), dollSlot, 0)
+	}
 	w.Do(func() {
 		e := w.players[int(c.ID)]
 		comps := w.companionsOf(e)
-		if len(comps) != 2 {
-			t.Errorf("陪練最多 2 名：%d", len(comps))
+		if len(comps) != 4 {
+			t.Errorf("陪練最多 4 名填滿隊伍：%d", len(comps))
 		}
 		for _, comp := range comps {
 			if comp.char.Level != 100 || comp.char.Trans != 0 {
@@ -150,21 +150,21 @@ func TestCompanionSummonCapKick(t *testing.T) {
 		if n := len(w.battleMembers(e, false)); n != 1 {
 			t.Errorf("PvP 名單應只有主人：%d", n)
 		}
-		if n := len(w.battleMembers(e, true)); n != 3 {
-			t.Errorf("PvE 名單應主人+2陪練：%d", n)
+		if n := len(w.battleMembers(e, true)); n != 5 {
+			t.Errorf("PvE 名單應主人+4陪練：%d", n)
 		}
 	})
 	// 踢走一名再召喚
 	w.PartyKick(int(c.ID), 1)
 	w.Do(func() {
-		if n := len(w.companionsOf(w.players[int(c.ID)])); n != 1 {
-			t.Errorf("踢走後應剩 1 名：%d", n)
+		if n := len(w.companionsOf(w.players[int(c.ID)])); n != 3 {
+			t.Errorf("踢走後應剩 3 名：%d", n)
 		}
 	})
 	w.ItemUse(int(c.ID), dollSlot, 0)
 	w.Do(func() {
-		if n := len(w.companionsOf(w.players[int(c.ID)])); n != 2 {
-			t.Errorf("踢走後可再召喚回 2 名：%d", n)
+		if n := len(w.companionsOf(w.players[int(c.ID)])); n != 4 {
+			t.Errorf("踢走後可再召喚回 4 名：%d", n)
 		}
 	})
 	// 主人下線陪練消失

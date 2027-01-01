@@ -69,7 +69,7 @@ type StarterConfig struct {
 	Gold         int          // 新手包石幣
 	Items        []RewardItem // 新手包道具（陪練公仔另外必派，不用寫在這裡）
 	RideBooks    []RewardItem // 常用騎乘書：新手包內派；已領新手包的舊角色另用台賬補派一次
-	DollMax      int          // 同時最多幾名陪練（1..2，預設 2）
+	DollMax      int          // 同時最多幾名陪練（1..4，預設 4，隊伍上限5人填滿）
 	DollLevelCap int          // 陪練等級上限（跟主人等級，預設 100；主人超過都停喺上限）
 	DollTransCap int          // 陪練轉生上限（跟主人轉生，預設 0；即最多 0轉100級）
 	DollScale    float64      // 陪練強度倍率（基本狀態點數倍率，預設 1）
@@ -78,7 +78,7 @@ type StarterConfig struct {
 // DefaultStarterConfig 是預設新手包：石幣 10000、小棍棒、粗雜的兜、粗雜的鎧、
 // 耐久力回復藥×10、氣力回復藥×5、帶骨的肉×10、記憶的羽毛×1，外加陪練公仔。
 func DefaultStarterConfig() StarterConfig {
-	return StarterConfig{Enabled: true, Gold: 10000, DollMax: 2, DollLevelCap: 100, DollTransCap: 0, DollScale: 1,
+	return StarterConfig{Enabled: true, Gold: 10000, DollMax: 4, DollLevelCap: 100, DollTransCap: 0, DollScale: 1,
 		Items: []RewardItem{
 			{ID: 100, Count: 1},   // 小棍棒
 			{ID: 800, Count: 1},   // 粗雜的兜

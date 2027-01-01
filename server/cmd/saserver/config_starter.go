@@ -14,7 +14,7 @@ type StarterConfig struct {
 	Gold         int              `yaml:"gold"`         // 新手包石幣
 	Items        []RewardItemYAML `yaml:"items"`        // 新手包道具（陪練公仔必派，不用寫）
 	RideBooks    []RewardItemYAML `yaml:"rideBooks"`    // 常用騎乘書（舊角色補派一次）
-	DollMax      int              `yaml:"dollMax"`      // 同時最多幾名陪練（1..2）
+	DollMax      int              `yaml:"dollMax"`      // 同時最多幾名陪練（1..4，隊伍上限5人填滿）
 	DollLevelCap int              `yaml:"dollLevelCap"` // 陪練等級上限（跟主人，預設 100）
 	DollTransCap int              `yaml:"dollTransCap"` // 陪練轉生上限（跟主人，預設 0 = 最多0轉100級）
 	DollScale    float64          `yaml:"dollScale"`    // 陪練強度倍率（預設 1）
@@ -44,8 +44,8 @@ func (c StarterConfig) world() (world.StarterConfig, error) {
 	switch {
 	case out.Gold < 0:
 		return world.StarterConfig{}, errors.New("rules.starter.gold 不能是負數")
-	case out.DollMax < 1 || out.DollMax > 2:
-		return world.StarterConfig{}, errors.New("rules.starter.dollMax 要在 1..2")
+	case out.DollMax < 1 || out.DollMax > 4:
+		return world.StarterConfig{}, errors.New("rules.starter.dollMax 要在 1..4")
 	case out.DollLevelCap < 1 || out.DollLevelCap > world.MaxLevel:
 		return world.StarterConfig{}, errors.New("rules.starter.dollLevelCap 要在 1..140")
 	case out.DollTransCap < 0 || out.DollTransCap > 10:
