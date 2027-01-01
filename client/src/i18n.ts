@@ -177,3 +177,19 @@ export function toTraditional(text: string): string {
 export function display(text: string): string {
   return lang === "zh-Hant" ? toTraditional(text) : text;
 }
+
+const CHAR_MAP_REV = new Map<string, string>();
+for (let i = 0; i + 1 < CHAR_PAIRS.length; i += 2) {
+  if (!CHAR_MAP_REV.has(CHAR_PAIRS[i + 1])) CHAR_MAP_REV.set(CHAR_PAIRS[i + 1], CHAR_PAIRS[i]);
+}
+const PHRASE_REV = new Map<string, string>();
+for (const [simp, trad] of PHRASES) if (simp !== trad && !PHRASE_REV.has(trad)) PHRASE_REV.set(trad, simp);
+const PHRASE_REV_RE = new RegExp(
+  [...PHRASE_REV.keys()].sort((a, b) => b.length - a.length)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+/** 繁體 → 簡體（搜尋／比對用，同服務端 zhToSimp 一致）。 */
+export function toSimplified(text: string): string {
+  if (!/[一-鿿]/.test(text)) return text;
+  const out = text.replace(PHRASE_REV_RE, (m) => PHRASE_REV.get(m) ?? m);
+  return [...out].map((ch) => CHAR_MAP_REV.get(ch) ?? ch).join("");
+}

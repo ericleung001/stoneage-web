@@ -91,7 +91,7 @@ func (w *World) exTypeCheck(p, n *entity, talk string) {
 			continue
 		}
 		if kw, ok := data.ArgField(b, "KeyWord"); ok {
-			if kw != talk {
+			if !zhEqual(kw, talk) {
 				continue
 			}
 			st.key = k + 1

@@ -7,6 +7,7 @@
 import type { PetRankEntry, PetRankSpecies, S2CPetRankBoard } from "./proto.gen.ts";
 import { FONT, InputBox, measure, type Ui } from "./ui.ts";
 import { viewOx } from "./viewport.ts";
+import { toSimplified, toTraditional } from "./i18n.ts";
 
 export interface PetRankHost {
   ui: Ui;
@@ -35,7 +36,11 @@ export const PETRANK_VISIBLE_ROWS = Math.floor(PETRANK_LAYOUT.speciesList.h / PE
 export function filterSpecies(list: PetRankSpecies[], query: string): PetRankSpecies[] {
   const q = query.trim().toLowerCase();
   if (!q) return list;
-  return list.filter((s) => s.name.toLowerCase().includes(q));
+  const qs = toSimplified(q), qt = toTraditional(q);
+  return list.filter((s) => {
+    const name = s.name.toLowerCase();
+    return name.includes(q) || toSimplified(name).includes(qs) || toTraditional(name).includes(qt);
+  });
 }
 
 export function clampSpeciesScroll(scroll: number, count: number): number {

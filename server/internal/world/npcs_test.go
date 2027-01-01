@@ -172,6 +172,7 @@ func TestWarpManPassword(t *testing.T) {
 	w, db, g := setup(t)
 	n := findNPC(t, w, "WarpMan", "wpm_100_443_127") // 暗语"在卡坦有梦德"、FREE:LV>0
 	word, _ := data.ArgField(n.npc.Arg, "warp_msg")
+	_ = word
 	warp, _ := data.ArgField(n.npc.Arg, "WARP")
 	to := strings.Split(warp, ",")
 	if g.Floors[data.Atoi(to[0])] == nil {
@@ -182,9 +183,35 @@ func TestWarpManPassword(t *testing.T) {
 	if nt, ok := find[*proto.NpcTalk](cl.take()); !ok || nt.Window {
 		t.Fatalf("点选时应说 nomal_msg：%+v", nt)
 	}
-	w.Chat(int(c.ID), "near", word, 0, 3)
+	w.Chat(int(c.ID), "near", "在卡坦有夢德", 0, 3) // 繁體暗號都認（word 係簡體）
 	if ef, ok := find[*proto.EnterFloor](cl.take()); !ok || ef.Floor != data.Atoi(to[0]) {
 		t.Fatalf("说出暗语应传送到 %s：%+v", warp, ef)
+	}
+}
+
+// 陪練唔擋傳送員：只有自己+陪練照用暗號傳送；有真人隊友先擋。
+func TestWarpCompanionOnlyParty(t *testing.T) {
+	w, db, _ := setup(t)
+	n := findNPC(t, w, "WarpMan", "wpm_100_443_127")
+	c, cl := besideNPC(t, w, db, "compwarp", n)
+	w.Do(func() { w.Rules.Starter.Enabled = true; w.useDoll(w.players[int(c.ID)]) })
+	w.Talk(int(c.ID), n.id) // 面向 NPC
+	cl.take()
+	w.Chat(int(c.ID), "near", "在卡坦有夢德", 0, 3)
+	if ef, ok := find[*proto.EnterFloor](cl.take()); !ok || ef.Floor == n.floor {
+		t.Fatalf("陪練隊應可傳送：%+v", ef)
+	}
+	// 真人隊友：warpPartyOK 應擋
+	c2, _ := besideNPC(t, w, db, "realwarp", n)
+	c3, _ := besideNPC(t, w, db, "realwarp2", n)
+	var ok bool
+	w.Do(func() {
+		a, b := w.players[int(c2.ID)], w.players[int(c3.ID)]
+		w.joinPartyMain(b, a)
+		ok = w.warpPartyOK(a, n, n.npc.Arg)
+	})
+	if ok {
+		t.Fatal("真人組隊應擋傳送員")
 	}
 }
 

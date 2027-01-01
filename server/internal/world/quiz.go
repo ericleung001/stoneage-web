@@ -104,7 +104,7 @@ func (w *World) quizReply(p, n *entity, win *npcWindow, button int, sel string) 
 		qs := w.game.Quiz[q.current]
 		switch {
 		case button == BtnOK && q.ansNo < 0: // 写答案：输入里含有正确答案就算对
-			if qs.Select[0] != "" && strings.Contains(sel, qs.Select[0]) {
+			if qs.Select[0] != "" && zhContains(sel, qs.Select[0]) {
 				q.answer++
 			}
 			w.quizNext(p, n)
