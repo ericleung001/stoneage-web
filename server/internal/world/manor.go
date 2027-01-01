@@ -100,7 +100,7 @@ func (w *World) fmLetter(e *entity, fm *family, kind int) {
 	}
 	id := 19000 + manorTable[i].village
 	if kind == 2 {
-		id += 4
+		id = manorRideBook(fm.Sprite)
 	} else if kind != 1 {
 		return
 	}
@@ -159,7 +159,12 @@ func (w *World) fmLetterReply(p, n *entity, seq, button int, sel string) {
 	case 5:
 		w.makeLetter(p, 19000+village)
 	case 6:
-		w.makeLetter(p, 19004+village)
+		fm, _, _ := w.fmOf(p)
+		sprite := 0
+		if fm != nil {
+			sprite = fm.Sprite
+		}
+		w.makeLetter(p, manorRideBook(sprite))
 	default:
 		w.windowmanOpen(p, n, next)
 	}

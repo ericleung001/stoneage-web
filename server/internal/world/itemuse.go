@@ -64,6 +64,10 @@ func (w *World) ItemUse(charID, slot, target int) {
 		if def == nil {
 			return
 		}
+		if _, ok := proofStoneLicence(def.ID); ok {
+			w.useProofStone(e, slot)
+			return
+		}
 		if def.UseFunc == "ITEM_useLearnRideCode" {
 			w.learnRideItem(e, slot, def)
 			return
