@@ -166,3 +166,20 @@ func TestPetInslay(t *testing.T) {
 		t.Errorf("第 4 颗应镶不下：%s", msgs)
 	}
 }
+
+// 疊加材料同格重複標記：數量唔超過嗰疊就逐件扣，超過就失敗唔扣。
+func TestPetMergeStackQuantity(t *testing.T) {
+	w, g, id, ps, cl := mergeSetup(t, "stackmerger", 200)
+	mats := sortedItems(g, func(d *data.ItemDef) bool {
+		return d.CanMergeFrom && d.Type != data.ItemDish && len(d.Ings) > 0 && w.game.Atoms[d.Ings[0].Name]
+	})
+	if len(mats) == 0 { t.Skip("没有材料") }
+	bag := data.EquipSlots
+	w.Do(func() { e:=w.players[id]; for i:=bag;i<data.ItemSlots;i++ {e.inv[i]=nil}; it:=w.newItem(mats[0]); it.Pile=3; e.inv[bag]=it; e.lastMerge=0 })
+	w.PetSkillUse(id, ps, 0, "9|9|9|9") // 超過3件
+	w.Do(func() { if it:=w.players[id].inv[bag]; it==nil || it.count()!=3 { t.Errorf("超過疊數應失敗唔扣：%+v", it) } })
+	w.Do(func() { w.players[id].lastMerge=0 })
+	w.PetSkillUse(id, ps, 0, "9|9|9")
+	w.Do(func() { e:=w.players[id]; n:=0; for i:=bag;i<data.ItemSlots;i++ { if e.inv[i]!=nil {n++} }; if n!=1 { t.Errorf("3件同種材料應換成1件成品，剩%d格", n) } })
+	cl.take()
+}
