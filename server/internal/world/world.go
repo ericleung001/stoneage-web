@@ -118,7 +118,7 @@ type entity struct {
 func (e *entity) hidden() bool { return e.npc != nil && e.sprite == timeManHidden }
 
 func (e *entity) info() proto.ObjInfo {
-	m := e.mark() // 头上的队长 / 战斗记号（CHAR_sendCharaAtWalk 补送的 CA）
+	m := e.mark()    // 头上的队长 / 战斗记号（CHAR_sendCharaAtWalk 补送的 CA）
 	level := e.level // 地上寵物 / 世界 Boss 等非玩家實體
 	if e.kind == "player" {
 		level = e.char.Level // 真人同陪練（合成角色）都帶真等級，唔好顯示 Lv0
@@ -230,6 +230,7 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 		}
 	}
 	w.spawnUniversalBuyer(&id) // 薩姆吉爾村全收購 NPC（shop.go）
+	w.spawnStatResetNPC(&id)   // 薩姆吉爾村重置點數 NPC（statreset.go）
 	w.updateTimeMen()
 	w.towns = gmTowns(game)
 	return w
@@ -703,6 +704,12 @@ func (w *World) Talk(charID, npcID int) {
 			}
 			w.face(p, n)
 			w.shopTalk(p, n, "")
+		case statResetFunction:
+			if dist > 2 {
+				return
+			}
+			w.face(p, n)
+			w.statResetTalk(p, n)
 		case "PoolItemShop":
 			if dist > 2 {
 				return
