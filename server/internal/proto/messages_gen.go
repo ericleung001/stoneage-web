@@ -73,20 +73,21 @@ type VendorEntry struct {
 }
 
 type BattleFighter struct {
-	Slot       int    `json:"slot,omitempty"`
-	Name       string `json:"name,omitempty"`
-	Sprite     int    `json:"sprite,omitempty"`
-	Level      int    `json:"level,omitempty"`
-	HP         int    `json:"hp,omitempty"`
-	MaxHp      int    `json:"maxHp,omitempty"`
-	Mp         int    `json:"mp,omitempty"`
-	MaxMp      int    `json:"maxMp,omitempty"`
-	RideName   string `json:"rideName,omitempty"`
-	RideLevel  int    `json:"rideLevel,omitempty"`
-	RideHp     int    `json:"rideHp,omitempty"`
-	RideMaxHp  int    `json:"rideMaxHp,omitempty"`
-	FallSprite int    `json:"fallSprite,omitempty"`
-	AuraRank   int    `json:"auraRank,omitempty"`
+	Slot        int    `json:"slot,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Sprite      int    `json:"sprite,omitempty"`
+	Level       int    `json:"level,omitempty"`
+	HP          int    `json:"hp,omitempty"`
+	MaxHp       int    `json:"maxHp,omitempty"`
+	Mp          int    `json:"mp,omitempty"`
+	MaxMp       int    `json:"maxMp,omitempty"`
+	RideName    string `json:"rideName,omitempty"`
+	RideLevel   int    `json:"rideLevel,omitempty"`
+	RideHp      int    `json:"rideHp,omitempty"`
+	RideMaxHp   int    `json:"rideMaxHp,omitempty"`
+	FallSprite  int    `json:"fallSprite,omitempty"`
+	AuraRank    int    `json:"auraRank,omitempty"`
+	GhostSprite int    `json:"ghostSprite,omitempty"`
 }
 
 type InvItem struct {
@@ -154,15 +155,17 @@ type BattleEvent struct {
 }
 
 type ShopItem struct {
-	Name   string `json:"name,omitempty"`
-	Level  int    `json:"level,omitempty"`
-	Price  int    `json:"price,omitempty"`
-	Image  int    `json:"image,omitempty"`
-	Info   string `json:"info,omitempty"`
-	Sealed bool   `json:"sealed,omitempty"`
-	Slot   int    `json:"slot,omitempty"`
-	Pile   int    `json:"pile,omitempty"`
-	Fame   int    `json:"fame,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Level   int    `json:"level,omitempty"`
+	Price   int    `json:"price,omitempty"`
+	Image   int    `json:"image,omitempty"`
+	Info    string `json:"info,omitempty"`
+	Sealed  bool   `json:"sealed,omitempty"`
+	Slot    int    `json:"slot,omitempty"`
+	Pile    int    `json:"pile,omitempty"`
+	Fame    int    `json:"fame,omitempty"`
+	ID      int    `json:"id,omitempty"`
+	MaxPile int    `json:"maxPile,omitempty"`
 }
 
 type PetSkill struct {
@@ -822,6 +825,13 @@ type GmMenu struct {
 }
 
 func (*GmMenu) MsgType() string { return "GmMenu" }
+
+type MaintenanceState struct {
+	Enabled bool   `json:"enabled,omitempty"`
+	Text    string `json:"text,omitempty"`
+}
+
+func (*MaintenanceState) MsgType() string { return "MaintenanceState" }
 
 type WorldBoss struct {
 	State        string `json:"state,omitempty"`

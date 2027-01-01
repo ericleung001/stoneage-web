@@ -24,6 +24,7 @@ export interface ShopHost {
   gold(): number;
   level(): number;
   freeSlots(): number; // 道具栏空格数（nowUserItemCnt）
+  buyCapacity(it: ShopItem): number; // 空格 + 現有同種疊餘位
 }
 
 /** getStrSplit：先按换行切，再按 GBK 字节宽（全角 2）折行，最多 lines 行 */
@@ -55,9 +56,15 @@ export function clampSellCount(count: number, pile: number, price: number, gold:
   return Math.max(1, Math.min(count, sellDefaultCount(pile, price, gold, maxGold)));
 }
 
-/** 買入最多可買：受空格、金錢、聲望截（同逐下 +1 同一上限）。 */
-export function buyMaxCount(price: number, fame: number, gold: number, fameHave: number, freeSlots: number): number {
-  let n = Math.max(1, freeSlots);
+/** 買入容量：空格每格可放 maxPile，再加現有同種疊未滿嘅餘位。 */
+export function buyCapacityCount(freeSlots: number, piles: number[], maxPile: number): number {
+  if (maxPile <= 1) return Math.max(0, freeSlots);
+  return Math.max(0, freeSlots) * maxPile + piles.reduce((n, pile) => n + Math.max(0, maxPile - pile), 0);
+}
+
+/** 買入最多可買：受容量（空格+疊餘位）、金錢、聲望截。 */
+export function buyMaxCount(price: number, fame: number, gold: number, fameHave: number, capacity: number): number {
+  let n = Math.max(1, capacity);
   if (price > 0) n = Math.min(n, Math.floor(gold / price));
   if (fame > 0) n = Math.min(n, Math.floor(fameHave / fame));
   return Math.max(1, n);
@@ -184,7 +191,7 @@ export class Shop {
       if (!it.sealed && this.host.freeSlots() > 0) this.step = "confirm";
     } else if (m.mode === "buy") {
       if (it.sealed || it.price > gold || it.fame > m.fame) return; // 原版播放不能选的音效
-      if (this.host.freeSlots() <= 0) this.step = "full";
+      if (this.host.buyCapacity(it) <= 0) this.step = "full";
       else this.step = it.level > this.host.level() ? "level" : "count";
     } else {
       if (it.sealed) return;
@@ -210,7 +217,7 @@ export class Shop {
     if (ui.button(CG.DOWN_BTN, x + 364, y + 60, "shop-down", CG.DOWN_BTN_DOWN) && this.count > 1) this.count--;
     if (ui.button(CG.UP_BTN, x + 404, y + 60, "shop-up", CG.UP_BTN_DOWN)) {
       const n = this.count + 1;
-      const ok = buy ? n <= this.host.freeSlots() && it.price * n <= gold && Math.max(0, it.fame) * n <= m.fame
+      const ok = buy ? n <= this.host.buyCapacity(it) && it.price * n <= gold && Math.max(0, it.fame) * n <= m.fame
         : n <= it.pile && it.price * n + gold < m.maxGold;
       if (ok) this.count = n;
     }
@@ -221,7 +228,7 @@ export class Shop {
       if (this.qtyButton(ui, x + 80, y + 100, "+10", "shop-plus10")) this.count = clampSellCount(this.count + 10, it.pile, it.price, gold, m.maxGold);
       if (this.qtyButton(ui, x + 144, y + 100, "全卖", "shop-sell-all")) this.count = sellDefaultCount(it.pile, it.price, gold, m.maxGold);
     } else if (buy) {
-      const max = buyMaxCount(it.price, Math.max(0, it.fame), gold, m.fame, this.host.freeSlots());
+      const max = buyMaxCount(it.price, Math.max(0, it.fame), gold, m.fame, this.host.buyCapacity(it));
       if (this.qtyButton(ui, x + 16, y + 100, "-10", "shop-minus10")) this.count = clampBuyCount(this.count - 10, max);
       if (this.qtyButton(ui, x + 80, y + 100, "+10", "shop-plus10")) this.count = clampBuyCount(this.count + 10, max);
       if (this.qtyButton(ui, x + 144, y + 100, "最多", "shop-buy-max")) this.count = max;

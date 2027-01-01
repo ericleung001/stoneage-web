@@ -107,19 +107,27 @@ type Ingredient struct {
 // 即係每隻藥佔一格，新手包+禮包好易塞爆背包；Leung 2026-12-31 決定疊 99）。
 const ConsumableStackMax = 99
 
-// stackableConsumable：回復類消耗品（耐久藥/氣力藥/帶骨的肉等）先疊。
-// 只限「其他/料理」種類，唔疊裝備、騎乘書、陪練公仔同有次數道具，
-// 免得隨機能力值/改名/加工品合併時唔見咗個別差異。
+// stackableConsumable：素材/合寵藥/藥草/精石/回復食物同 ID 疊 99（Leung 2027-01-01）。
+// 只限其他/料理/金屬/寶石，裝備/寵裝/投擲/快遞貨物唔疊，免得隨機能力值、
+// 耐久同成格裝備交換出事。成格消耗或有個別狀態嘅道具排除：騎乘書、證明石、
+// 技能罐頭、拼圖、聖誕襪、Refresh、水中呼吸草、記憶羽毛、改名筆、陪練公仔。
 func stackableConsumable(d *ItemDef) bool {
-	if d.Type != ItemOther && d.Type != ItemDish {
+	switch d.Type {
+	case ItemOther, ItemDish, ItemMetal, ItemJewel:
+	default:
+		return false
+	}
+	if d.ID == 990001 || (d.ID >= 19005 && d.ID <= 19008) {
 		return false
 	}
 	switch d.UseFunc {
-	case "ITEM_useRecovery", "ITEM_useMRecovery", "ITEM_useStatusRecovery",
-		"ITEM_useRessurect", "ITEM_ResAndDef", "ITEM_useCaptureUp":
-		return true
+	case "ITEM_useLearnRideCode", "ITEM_useSkillCanned", "ITEM_Jigsaw",
+		"ITEM_useMaxRedSocks", "ITEM_useMaxRedSocksNew", "ITEM_Refresh",
+		"ITEM_WaterWordStatus", "ITEM_useWarpForNum", "ITEM_useRenameItem",
+		"ITEM_useDoll":
+		return false
 	}
-	return false
+	return true
 }
 
 // LoadItems 读取 gamedata/item/itemset6.txt。

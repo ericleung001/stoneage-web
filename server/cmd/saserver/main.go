@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -125,6 +126,13 @@ func main() {
 	// config enabledLines 只係初始狀態（唔寫 = 全部開啟）
 	lineMgr := world.NewLineManager(db, log, cfg.EnabledLines)
 
+	// 維護模式：全部線共用管理器，GM menu /maintenance 開關同改公告文字，存 kv 跨重啟；
+	// 開啟時登入頁公告第一頁長顯示維護公告、非 GM 新登入被擋，GM 可入內測試
+	maintMgr := world.NewMaintenanceManager(db, log)
+	if st := maintMgr.State(); st.Enabled {
+		log.Warn("維護模式開啟中（非 GM 唔入得，GM 可入內測試）", "text", st.Text)
+	}
+
 	// 每条线路一个独立的世界（原版每条线路是一台 gmsv），共用账号与角色存档
 	var lines []*server.Line
 	var wg sync.WaitGroup
@@ -156,6 +164,7 @@ func main() {
 			w.ShareWorldBoss(boss)
 			speeds.Register(id, gname+n, w)
 			lineMgr.Register(id, gname+n, w)
+			maintMgr.Register(w)
 			lines = append(lines, &server.Line{ID: id, Group: gname, Name: n, World: w})
 			wg.Add(1)
 			go func() { w.Run(ctx); wg.Done() }()
@@ -189,11 +198,11 @@ func main() {
 	}
 	mux.Handle("/ws", &server.Server{Lines: lines, Store: db, Log: log, Origins: cfg.Origins, MaxChars: cfg.MaxChars, GMs: gms,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, TrustedProxies: trusted,
-		DisableRegistration: !cfg.AllowRegistration})
+		DisableRegistration: !cfg.AllowRegistration, Maintenance: maintMgr})
 
 	mux.Handle("/assets/", gzipped(http.StripPrefix("/assets/", http.FileServer(noListing{http.Dir(cfg.Assets)}))))
 	// 登入公告外置檔：每次請求即時讀 cfg.AnnounceFile，改檔唔使重啟/rebuild；檔唔存在回 404，client 用內置公告
-	mux.Handle("/announce.json", announceHandler(cfg.AnnounceFile))
+	mux.Handle("/announce.json", announceHandler(cfg.AnnounceFile, maintMgr))
 	// 客户端页面与脚本 no-store 完全唔快取：no-cache 仍可 304 沿用舊版，
 	// 長開 tab／代理快取會令玩家用到舊 UI（例如賣出數量窗冇批量掣）；資源文件不变，交给浏览器缓存
 	clientFiles := gzipped(http.FileServer(noListing{http.Dir(cfg.Client)}))
@@ -260,13 +269,24 @@ func staticIconHeaders(path string) (contentType, cacheControl string, ok bool) 
 
 // announceHandler 即時讀登入公告檔（唔快取內容）：管理員改檔後玩家重新整理登入頁即見新公告，
 // 唔使重啟服務端。回應 no-store 防瀏覽器/代理快取舊版；檔唔存在或太大回 404，client 用內置公告。
-func announceHandler(path string) http.Handler {
+// 維護模式開住時，維護公告即時注入做第一頁長顯示（GM menu 改字即時跟），直到重新開放先消失；
+// 公告檔唔存在／格式唔啱都照出維護頁，唔俾維護公告被爛檔遮住。
+func announceHandler(path string, maint *world.MaintenanceManager) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		b, err := os.ReadFile(path)
+		if maint != nil {
+			if st := maint.State(); st.Enabled {
+				b = injectMaintenanceAnnounce(b, st.Text)
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write(b)
+				return
+			}
+		}
 		if err != nil || len(b) > 256<<10 {
 			http.NotFound(w, r)
 			return
@@ -275,6 +295,33 @@ func announceHandler(path string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(b)
 	})
+}
+
+// injectMaintenanceAnnounce 把維護公告插做登入公告第一頁（pages 同 zh-Hant/zh-Hans 都插）。
+func injectMaintenanceAnnounce(b []byte, text string) []byte {
+	page := []any{"維護公告", []string{text, "維護期間暫停登入，管理員可入內測試；重新開放後本公告會自動消失。"}}
+	var obj map[string]any
+	if err := json.Unmarshal(b, &obj); err != nil || obj == nil {
+		obj = map[string]any{}
+	}
+	keys := []string{}
+	for _, k := range []string{"pages", "zh-Hant", "zh-Hans"} {
+		if _, ok := obj[k]; ok {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		keys = []string{"pages"}
+	}
+	for _, k := range keys {
+		pages, _ := obj[k].([]any)
+		obj[k] = append([]any{page}, pages...)
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		out, _ = json.Marshal(map[string]any{"pages": []any{page}})
+	}
+	return out
 }
 
 // noListing 是不列目录的 http.FileSystem：打开到目录时只给 index.html，没有就 404（不把源码目录列给人看）。

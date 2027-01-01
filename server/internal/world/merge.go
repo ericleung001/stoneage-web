@@ -457,7 +457,7 @@ func (w *World) petFixItem(e *entity, slots []int) int {
 	}
 	for _, s := range picked {
 		if s != fix {
-			e.inv[s] = nil
+			w.useUp(e, s) // 疊加材料只扣一個，唔成疊食晒
 		}
 	}
 	w.itemsChanged(e)
@@ -507,7 +507,7 @@ func (w *World) petInslay(e *entity, s *data.Skill, slots []int) int {
 			ret = 0
 			break
 		}
-		e.inv[x] = nil // CHAR_DelItem
+		w.useUp(e, x) // 疊加寶石只扣一顆，唔成疊食晒
 	}
 	w.itemsChanged(e)
 	return ret

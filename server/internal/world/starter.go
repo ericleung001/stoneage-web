@@ -270,6 +270,7 @@ func (w *World) useDoll(e *entity) {
 		return
 	}
 	c := w.newCompanion(e)
+	c.sprite = w.equipSprite(c) // 跟主人騎寵外觀（只係外觀）
 	w.addToFloor(c)
 	w.announce(c)
 	w.joinPartyMain(c, e)

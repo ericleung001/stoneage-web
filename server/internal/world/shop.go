@@ -75,7 +75,6 @@ func idRange(s string) (int, int, bool) {
 	return data.Atoi(s), data.Atoi(s), true
 }
 
-
 // 全收購 NPC（Leung 2026-12-31 批准）：薩姆吉爾村加一個收買佬，乜都收，
 // 收購價原價兩成；陪練公仔、特殊/綁定物品（名字 * 開頭）唔收。
 // 用 LIMITSHOP 只收購流程（點選→確認→賣清單），批量賣出照常。
@@ -279,7 +278,7 @@ func (w *World) shopBuyList(p, n *entity) {
 			fame = g.fame / 100
 		}
 		m.Items = append(m.Items, proto.ShopItem{Name: g.def.Name, Level: g.def.Level, Price: g.price, Image: g.def.Image,
-			Info: g.def.Memo, Fame: fame})
+			Info: g.def.Memo, Fame: fame, ID: g.def.ID, MaxPile: g.def.MaxPile})
 	}
 	w.sendShop(p, n, m)
 }
@@ -350,7 +349,7 @@ func (w *World) shopSellList(p, n *entity) {
 			price, ok = -1, false
 		}
 		m.Items = append(m.Items, proto.ShopItem{Name: def.Name, Level: def.Level, Price: price, Image: def.Image,
-			Info: def.Memo, Sealed: !ok || price < 0, Slot: i, Pile: it.count(), Fame: -1})
+			Info: def.Memo, Sealed: !ok || price < 0, Slot: i, Pile: it.count(), Fame: -1, ID: def.ID, MaxPile: def.MaxPile})
 	}
 	w.sendShop(p, n, m)
 }

@@ -92,6 +92,12 @@ var gmMenu = []proto.GmItem{
 		Hint: "列出全部線（Server）嘅開啟／關閉狀態"},
 	{Group: "管理", Cmd: "/line", Name: "開關線路", Args: []string{"線", "開關"}, Kinds: []string{"opt:1|2|3", "opt:on|off"}, Defaults: []string{"2", "off"},
 		Hint: "開／關指定線：關閉後登入清單唔顯示、在線玩家寬限後存檔踢走；最後一條開啟中嘅線唔准關；持久化跨重啟，入審計"},
+	{Group: "管理", Cmd: "/maintenance", Name: "維護狀態", Args: []string{"動作"}, Kinds: []string{"opt:status"}, Defaults: []string{"status"},
+		Hint: "睇維護模式開關同現時維護公告文字"},
+	{Group: "管理", Cmd: "/maintenance", Name: "開關維護", Args: []string{"開關"}, Kinds: []string{"opt:on|off"}, Defaults: []string{"on"},
+		Hint: "即時生效唔使重啟：開維護後登入頁同遊戲內長顯示維護公告直到重新開放，非 GM 新登入被擋、在線非 GM 30 秒倒數存檔踢走，GM 可入內測試；持久化跨重啟，入審計"},
+	{Group: "管理", Cmd: "/maintenance", Name: "維護公告文字", Args: []string{"動作", "公告內容"}, Kinds: []string{"opt:text", ""}, Defaults: []string{"text", ""},
+		Hint: "設定維護公告（最多200字，可有空格）：開住維護即時更新登入頁同遊戲內長橫額，關住就存低俾下次維護用；清空回復預設"},
 	{Group: "管理", Cmd: "/who", Name: "在线玩家", Hint: "列出这条线路上的玩家与所在楼层"},
 	{Group: "管理", Cmd: "/look", Name: "查看玩家", Args: []string{"角色"}, Kinds: []string{"player"}, Hint: "等级、位置、HP、石币、声望、DP、宠物"},
 	{Group: "管理", Cmd: "/mute", Name: "禁言", Args: []string{"角色", "分钟"}, Kinds: []string{"player", ""}, Defaults: []string{"", "10"}, Hint: "这段时间不能说话；0 分钟是解除。持久化，重登也还在（最多 43200 分钟 = 30 天）"},
@@ -340,6 +346,8 @@ func (w *World) gmCommandInner(e *entity, text string) bool {
 		}
 	case "/line": // /line [status] | <線> on|off（line.go；審計由 gmCommand 包一層記）
 		reply("%s", w.gmLine(f[1:]))
+	case "/maintenance": // /maintenance [status|on|off] | text <公告>（maintenance.go；審計由 gmCommand 包一層記）
+		reply("%s", w.gmMaintenance(f[1:], text))
 	case "/who":
 		var b strings.Builder
 		n := 0
