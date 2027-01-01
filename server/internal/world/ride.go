@@ -313,7 +313,8 @@ func (w *World) ridermanReply(p, n *entity, seq, button int, sel string) {
 
 // 莊園騎乘書修復（Leung 2027-01-01 批准）：秘書直接俾騎乘書，唔再俾證明石；
 // 光明精靈家族左迪洛斯書 26000（藍暴，證書位 8），黑暗巴朵蘭恩書 26001（紅暴，位 9）。
-// 已有證明石 19005-19008 照用得：奇數村學左迪洛斯、偶數村學巴朵蘭恩。
+// 已有證明石 19005-19008 照用得，同秘書統一跟家族守護精靈分（原版 Pointpetlist：
+// 四個莊園都係藍暴+紅暴，唔係按村分色），唔再按證明石編號奇偶分。
 func manorRideBook(sprite int) int {
 	if sprite == 1 {
 		return 26001
@@ -321,21 +322,25 @@ func manorRideBook(sprite int) int {
 	return 26000
 }
 
-func proofStoneLicence(id int) (int, bool) {
-	if id < 19005 || id > 19008 {
-		return 0, false
+func isProofStone(id int) bool { return id >= 19005 && id <= 19008 }
+
+// proofStoneLicence 按家族守護精靈俾證書位：光明（0）左迪洛斯位 8，黑暗（1）巴朵蘭恩位 9。
+func proofStoneLicence(sprite int) int {
+	if sprite == 1 {
+		return 9
 	}
-	if id%2 == 1 {
-		return 8, true
-	}
-	return 9, true
+	return 8
 }
 
 func (w *World) useProofStone(e *entity, slot int) {
-	bit, ok := proofStoneLicence(e.inv[slot].ID)
-	if !ok {
+	if !isProofStone(e.inv[slot].ID) {
 		return
 	}
+	if e.fm.Index == 0 {
+		w.sysMsg(e, "證明石跟家族守護精靈學騎乘（光明左迪洛斯、黑暗巴朵蘭恩），加入家族後再用。", colorYellow)
+		return
+	}
+	bit := proofStoneLicence(e.fm.Sprite)
 	e.pets.Licence[0] |= 1 << bit
 	name := "左迪洛斯"
 	if bit == 9 {

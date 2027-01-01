@@ -296,7 +296,16 @@ func (w *World) fmCheckMember(e *entity, f []string) {
 		fam.say(t.ID, "你已经退出家族或家族已经不存在了！", colorYellow)
 		fam.resync(t.ID, true)
 	case fmDutyElder:
-		if me.Duty != fmDutyLeader || t.Duty == fmDutyApply || !t.Event {
+		if me.Duty != fmDutyLeader {
+			w.fmMessage(e, "\n只有族長可以指派長老喔！")
+			return
+		}
+		if t.Duty == fmDutyApply {
+			w.fmMessage(e, fmt.Sprintf("\n%s仲係申請中，要先批准入族先可以做長老喔！", t.Name))
+			return
+		}
+		if !t.Event {
+			w.fmMessage(e, fmt.Sprintf("\n%s未符合長老資格：要30級或已轉生，仲要做完成人禮喔！", t.Name))
 			return
 		}
 		if fm.elders() >= fmMaxElder {

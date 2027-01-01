@@ -118,10 +118,17 @@ func (w *World) mysteriousGift(e *entity, slot int, def *data.ItemDef) {
 		w.sysMsg(e, "宠物已满！！", colorYellow)
 		return
 	}
-	en := w.game.Battle.Enemies[data.Atoi(p[1+w.rnd.IntN(n)])]
-	if en == nil {
+	// 只喺有效敵人編號入面抽（參數表有啲編號冇對應敵人，抽中會靜默冇反應）
+	var valid []int
+	for i := 1; i <= n; i++ {
+		if id := data.Atoi(p[i]); w.game.Battle.Enemies[id] != nil {
+			valid = append(valid, id)
+		}
+	}
+	if len(valid) == 0 {
 		return
 	}
+	en := w.game.Battle.Enemies[valid[w.rnd.IntN(len(valid))]]
 	pet := w.petFromEnemy(en)
 	w.addPet(e, pet)
 	w.sysMsg(e, "拿到"+pet.Name, colorYellow)

@@ -377,19 +377,24 @@ export class FamilyWindow {
     ui.window(x, y, W, 8, "fm-mem");
     rects.push([x, y, x + W * 64, y + 384]);
     ui.text(x + 250, y + 21, "‘家族成员列表’", FONT.YELLOW);
-    ui.text(x + 24, y + 21 + 2 * 21, "‘状态’‘ 成 员 姓 名 ’            ‘等级’‘个人声望’‘个人气势’‘加入’", FONT.YELLOW);
-    const dutyName = (d: number) => d === DUTY.MEMBER ? "一般族员" : d === DUTY.LEADER ? "族    长" : d === DUTY.ELDER ? "长    老" : d === DUTY.APPLY ? "申请加入" : "退    出";
+    // 欄位固定座標（唔用空白補位：比例字型補位會令後面欄位錯位），表頭同資料同一組 x
+    const col = [34, 104, 244, 284, 368, 448, 520]; // 狀態/姓名/等級/聲望/氣勢/職位/加入
+    ["‘状态’", "‘成员姓名’", "‘等级’", "‘个人声望’", "‘个人气势’", "‘职位’", "‘加入’"]
+      .forEach((h, k) => ui.text(x + col[k], y + 21 + 2 * 21, h, FONT.YELLOW));
+    const dutyName = (d: number) => d === DUTY.MEMBER ? "一般族员" : d === DUTY.LEADER ? "族长" : d === DUTY.ELDER ? "长老" : d === DUTY.APPLY ? "申请加入" : "退出";
     const popup = this.view !== "members";
     this.members.forEach((m, i) => {
       if (!m) return;
       const color = m.duty === DUTY.APPLY ? FONT.BLUE : m.duty === DUTY.NONE ? FONT.RED : FONT.WHITE;
-      const line = `${ls(m.online ? "OnLine" : "OffLine", 9)}${ls(m.name, 18)}${rs(m.lv, 3)}${rs(m.fame, 12)}${rs(m.mom, 12)}${rs(dutyName(m.duty), 10)}${rs("无", 7)}`;
       const ly = y + 21 + (i + 3) * 21;
-      ui.text(x + 34, ly, line, color);
+      let name = m.name;
+      while (name.length > 1 && measure(name) > col[2] - col[1] - 6) name = name.slice(0, -1);
+      [m.online ? "OnLine" : "OffLine", name, m.lv, m.fame, m.mom, dutyName(m.duty), "无"]
+        .forEach((v, k) => ui.text(x + col[k], ly, v, color));
       if (popup) return;
       const canEdit = st.duty === DUTY.LEADER && m.duty !== DUTY.LEADER && m.duty > 0 || st.duty === DUTY.ELDER && (m.duty === DUTY.MEMBER || m.duty === DUTY.APPLY);
       const y1 = y + 18 + (i + 3) * 21 + 2;
-      if (canEdit && ui.hitBox(x + 420, y1, x + 490, y1 + 20, `fm-mem-duty${i}`) && ui.clicked(`fm-mem-duty${i}`)) { this.dutyRow = i; this.view = "duty"; }
+      if (canEdit && ui.hitBox(x + col[5] - 4, y1, x + col[6] - 4, y1 + 20, `fm-mem-duty${i}`) && ui.clicked(`fm-mem-duty${i}`)) { this.dutyRow = i; this.view = "duty"; }
     });
     const ry = y + 31 + 13 * 21, boss = st.duty === DUTY.LEADER || st.duty === DUTY.ELDER;
     ui.text(x + 34, ry, ` ${ls("是否继续召募家族人员", 20)}                         ${this.recruit.accept ? "继续召募" : "中止召募"}`, this.recruit.accept ? FONT.GREEN : FONT.RED);
@@ -420,10 +425,19 @@ export class FamilyWindow {
     ui.text(x + 20, y + 14, "请选择", FONT.WHITE);
     ui.text(x + 20, y + 33, ` ${m.name} `, FONT.YELLOW);
     ui.text(x + 20, y + 52, "所担任的家族职务：", FONT.WHITE);
-    const elderOk = st.duty !== DUTY.ELDER && m.duty !== DUTY.APPLY && m.duty !== DUTY.ELDER;
+    // 長老資格：m.elder 係 server 傳嚟嘅 CheckLeaderQ 旗標（30級或轉生+成人禮）；唔合資格灰咗，撳落去講明原因
+    const elderOk = st.duty === DUTY.LEADER && m.duty !== DUTY.APPLY && m.duty !== DUTY.ELDER && m.elder;
     const opts: [string, number | null][] = [["一般族员", DUTY.MEMBER], ["退    出", DUTY.NONE], ["长    老", elderOk ? DUTY.ELDER : null], ["取    消", 0]];
     opts.forEach(([label, d], k) => {
-      if (!ui.text(345, 235 + 30 * k, label, d === null ? FONT.GRAY : FONT.WHITE, d === null ? undefined : `fm-duty${k}`) || d === null) return;
+      if (!ui.text(345, 235 + 30 * k, label, d === null ? FONT.GRAY : FONT.WHITE, `fm-duty${k}`)) return;
+      if (d === null) {
+        const why = st.duty !== DUTY.LEADER ? "只有族长可以指派长老。"
+          : m.duty === DUTY.APPLY ? `${m.name}仲系申请中，要先批准入族先可以做长老。`
+          : m.duty === DUTY.ELDER ? `${m.name}已经系长老。`
+          : `${m.name}未符合长老资格：要30级或已转生，仲要做完成人礼。`;
+        this.host.chat(why, FONT.YELLOW);
+        return;
+      }
       if (d === 0) this.view = "members";
       else if (d === DUTY.NONE) this.view = "kick";
       else { this.close(); this.host.send(`M|${m.name}|${m.pid}|${d}`); }

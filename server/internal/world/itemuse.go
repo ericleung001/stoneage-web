@@ -64,7 +64,7 @@ func (w *World) ItemUse(charID, slot, target int) {
 		if def == nil {
 			return
 		}
-		if _, ok := proofStoneLicence(def.ID); ok {
+		if isProofStone(def.ID) {
 			w.useProofStone(e, slot)
 			return
 		}
