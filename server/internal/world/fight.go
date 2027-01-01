@@ -238,6 +238,14 @@ func (w *World) sendBattleStart(m *entity, field, surprise int) {
 func (w *World) fighterInfo(room *battleRoom, f *battle.Fighter) proto.BattleFighter {
 	bf := proto.BattleFighter{Slot: f.Slot, Name: f.Name, Sprite: f.Sprite,
 		Level: f.Level, HP: f.HP, MaxHp: f.MaxHP, Mp: f.MP, MaxMp: f.MaxMP, AuraRank: f.AuraRank}
+	if o := room.member(f.Slot); o != nil && o.companionOf != nil {
+		// 陪練出戰寵 ghost：跟主人出戰寵外觀，client 同步出招，唔入戰鬥單位、零傷害。
+		if owner := o.companionOf; owner.pets != nil && owner.pets.Battle >= 0 {
+			if pet := owner.pets.Pets[owner.pets.Battle]; pet != nil {
+				bf.GhostSprite = pet.Sprite
+			}
+		}
+	}
 	if r := f.Ride; r != nil {
 		// 落马后换回拿武器的形象（BATTLE_changeRideImage）
 		bf.RideName, bf.RideLevel, bf.RideHp, bf.RideMaxHp = r.Name, r.Level, r.HP, r.MaxHP

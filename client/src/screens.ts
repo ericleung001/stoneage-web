@@ -82,6 +82,7 @@ export class LoginScreen implements Screen {
   private panelOpen = false; // 窄屏公告/教學覆蓋面板（闊屏常駐右欄）
   private panelPage = 0;     // 公告/教學面板分頁（每頁一個小節，窄屏都睇得晒）
   private active = false;  // 这个画面还开着（自动登录 / 重连的循环看它决定要不要继续）
+  private announceTimer: ReturnType<typeof setInterval> | null = null; // 登入頁定期重讀公告（維護公告長顯示/改字/重新開放即時跟）
   private status = "";     // 自动登录 / 重新连接中的提示，开着时登录页的输入框藏起来
   private cancelled = false;
   private opts: { auto?: boolean; reconnect?: boolean };
@@ -93,8 +94,10 @@ export class LoginScreen implements Screen {
 
   enter() {
     this.active = true;
-    // 外置公告：改 announce.json 唔使重啟/rebuild，重新整理就見到；失敗靜默用內置公告
-    void loadAnnounceData().then((data) => { if (data && this.active) this.announceData = data; });
+    // 外置公告：改 announce.json 唔使重啟/rebuild；每 15 秒重讀，
+    // 維護模式開住時第一頁長顯示維護公告（GM 改字即時跟），重新開放自動消失；失敗靜默用內置公告
+    void this.refreshAnnounce();
+    this.announceTimer = setInterval(() => { void this.refreshAnnounce(); }, 15000);
     this.id = new InputBox(this.app.canvas, 0, 0, 200, 24, { maxLength: 16, anchored: true, placeholder: "账号" });
     this.pass = new InputBox(this.app.canvas, 0, 0, 200, 24, { password: true, maxLength: 64, anchored: true, placeholder: "密码" });
     for (const box of [this.id, this.pass]) box.el.addEventListener("keydown", (e) => {
@@ -106,7 +109,21 @@ export class LoginScreen implements Screen {
     setTimeout(() => (this.id.value ? this.pass : this.id).focus(), 0);
   }
 
-  leave() { this.active = false; this.id.remove(); this.pass.remove(); this.closeDialog(); }
+  leave() {
+    this.active = false;
+    if (this.announceTimer) { clearInterval(this.announceTimer); this.announceTimer = null; }
+    this.id.remove(); this.pass.remove(); this.closeDialog();
+  }
+
+  private async refreshAnnounce() {
+    const data = await loadAnnounceData();
+    if (!data || !this.active) return;
+    this.announceData = data;
+    const pages = parseAnnounce(data, getLang());
+    if (pages?.[0]?.[0] === "維護公告") {
+      this.panel = "announce"; this.panelPage = 0; this.panelOpen = true; // 維護公告長顯示，窄屏都自動開面板
+    }
+  }
 
   private showInputs(on: boolean) { for (const b of [this.id, this.pass]) b.el.style.display = on ? "" : "none"; }
 

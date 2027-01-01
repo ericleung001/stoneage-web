@@ -128,20 +128,21 @@ func (e *entity) info() proto.ObjInfo {
 }
 
 type World struct {
-	Name       string        // 线路名（大区 + 线路，星球频道的 [星球X] 用）
-	LineID     int           // 線路編號（1 起，cmd/saserver 登記速度管理器時設定；0 = 未登記）
-	speeds     *SpeedManager // 移動／戰鬥速度（所有線共用，speed.go）；nil = 用 Rules 固定值
-	lines      *LineManager  // 線路開關（所有線共用，line.go）；nil = 全部開啟
-	game       *data.Game
-	db         store.Store
-	log        *slog.Logger
-	cmds       chan func()
-	floors     map[int]map[int]*entity // 楼层 → 实体
-	players    map[int]*entity         // 角色 ID → 实体
-	mergeCache []mergeTarget           // 能加工出来的道具（merge.go，第一次加工时建立）
-	towns      []gmTown                // GM /town2 的村庄清单（记录点 / 长老的位置，开机建）
-	now        func() time.Time
-	rnd        *rand.Rand
+	Name        string              // 线路名（大区 + 线路，星球频道的 [星球X] 用）
+	LineID      int                 // 線路編號（1 起，cmd/saserver 登記速度管理器時設定；0 = 未登記）
+	speeds      *SpeedManager       // 移動／戰鬥速度（所有線共用，speed.go）；nil = 用 Rules 固定值
+	lines       *LineManager        // 線路開關（所有線共用，line.go）；nil = 全部開啟
+	maintenance *MaintenanceManager // 維護模式（所有線共用，maintenance.go）；nil = 關閉
+	game        *data.Game
+	db          store.Store
+	log         *slog.Logger
+	cmds        chan func()
+	floors      map[int]map[int]*entity // 楼层 → 实体
+	players     map[int]*entity         // 角色 ID → 实体
+	mergeCache  []mergeTarget           // 能加工出来的道具（merge.go，第一次加工时建立）
+	towns       []gmTown                // GM /town2 的村庄清单（记录点 / 长老的位置，开机建）
+	now         func() time.Time
+	rnd         *rand.Rand
 	// groundSeq 编地上物的 id（groundIDBase 起）；ticks 是时钟跳了几次（5 秒一次）
 	groundSeq, ticks int
 	partyWarping     bool // 正在把队员跟着队长传送
@@ -242,8 +243,15 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 // 細範圍（5x5 左右嘅伊甸市民等）維持原版隨機。
 func (w *World) bornPoint(n *data.NPC) (int, int) {
 	f := w.game.Floors[n.Floor]
+	ok := func(x, y int) bool {
+		if !w.game.Tiles.Walkable(f, x, y) {
+			return false
+		}
+		_, warp := w.game.WarpAt(n.Floor, x, y)
+		return !warp // 隨機 NPC 唔好企傳送格，阻住玩家出入口
+	}
 	if n.X2-n.X1 > 5 || n.Y2-n.Y1 > 5 {
-		if w.game.Tiles.Walkable(f, n.X, n.Y) {
+		if ok(n.X, n.Y) {
 			return n.X, n.Y
 		}
 		// 中心唔可走就由中心向外逐圈搵最近可走格（deterministic，唔隨機）
@@ -253,7 +261,7 @@ func (w *World) bornPoint(n *data.NPC) (int, int) {
 					if max(abs(dx), abs(dy)) != r {
 						continue
 					}
-					if x, y := n.X+dx, n.Y+dy; x >= n.X1 && x <= n.X2 && y >= n.Y1 && y <= n.Y2 && w.game.Tiles.Walkable(f, x, y) {
+					if x, y := n.X+dx, n.Y+dy; x >= n.X1 && x <= n.X2 && y >= n.Y1 && y <= n.Y2 && ok(x, y) {
 						return x, y
 					}
 				}
@@ -265,7 +273,14 @@ func (w *World) bornPoint(n *data.NPC) (int, int) {
 		for try := 0; try < 20; try++ {
 			x := n.X1 + w.rnd.IntN(n.X2-n.X1+1)
 			y := n.Y1 + w.rnd.IntN(n.Y2-n.Y1+1)
-			if w.game.Tiles.Walkable(f, x, y) {
+			if ok(x, y) {
+				return x, y
+			}
+		}
+	}
+	for y := n.Y1; y <= n.Y2; y++ {
+		for x := n.X1; x <= n.X2; x++ {
+			if ok(x, y) {
 				return x, y
 			}
 		}
@@ -386,6 +401,20 @@ func (w *World) ShareFamilies(f *Families) {
 // Enter 让角色上线；同一角色已在线时踢掉旧连接。返回实体 ID。
 func (w *World) Enter(c store.Character, cl Client) {
 	w.Do(func() {
+		// 維護模式最後防線（session 已先擋登入）：非 GM 唔入得，唔做任何登入副作用
+		//（唔踢舊連線、唔派新手包、唔結算離線）；GM/admin 照常入內測試。
+		if st := w.MaintenanceState(); st.Enabled {
+			account := ""
+			if a, ok := cl.(interface{ Account() string }); ok {
+				account = a.Account()
+			}
+			if !w.GMs[strings.ToLower(account)] {
+				cl.Send(&proto.MaintenanceState{Enabled: true, Text: st.Text})
+				cl.Send(&proto.Error{Code: "maintenance", Message: "維護中：" + st.Text})
+				cl.Kick("維護中：" + st.Text)
+				return
+			}
+		}
 		if old := w.players[int(c.ID)]; old != nil {
 			old.client.Kick("角色在别处登录")
 			w.leave(old)
@@ -447,6 +476,9 @@ func (w *World) Enter(c store.Character, cl Client) {
 		}
 		if e.gm {
 			cl.Send(&proto.GmMenu{Items: w.gmMenuItems()})
+		}
+		if st := w.MaintenanceState(); st.Enabled {
+			cl.Send(&proto.MaintenanceState{Enabled: true, Text: st.Text}) // 遊戲內長橫額，直到重新開放
 		}
 		w.eventLoginNotice(e)
 		if snap := w.boss.activeSnapshot(); snap != nil {

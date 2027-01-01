@@ -252,6 +252,7 @@ export interface BattleHost {
 export class BattleScreen {
   private host: BattleHost;
   private fighters = new Map<number, Fighter>();
+  private ghosts = new Map<number, Fighter>(); // 陪練出戰寵外觀：唔入 fighters，唔可點選、冇血條、零傷害
   private me: number;
   private watch = false;
   get watching() { return this.watch; } // 觀戰者唔可以用戰鬥頻道（main.ts cycleChannel）         // 观战（BattleStart.watch）：没有指令面板，只看；"离开观战"送 BattleCommand leave
@@ -316,6 +317,7 @@ export class BattleScreen {
       const off = f.slot < 10 ? 300 : -300;
       a.x += off; a.y += off;
       this.fighters.set(f.slot, a);
+      this.addGhost(f, off);
       added.push(a);
     }
     let at = -1;
@@ -325,9 +327,18 @@ export class BattleScreen {
       for (const a of added) {
         const off = (a.f.slot < 10 ? 300 : -300) * (1 - t);
         a.x = a.homeX + off; a.y = a.homeY + off;
+        const g = this.ghosts.get(a.f.slot);
+        if (g) { g.x = g.homeX + off; g.y = g.homeY + off; }
       }
       return t >= 1;
     });
+  }
+
+  private addGhost(f: BattleFighter, off: number) {
+    if (!f.ghostSprite || f.slot % 10 >= 5) return;
+    const g = new Fighter({ ...f, slot: f.slot + 5, name: "", sprite: f.ghostSprite, level: 0, hp: 1, maxHp: 1, mp: 0, maxMp: 0, rideName: "", rideMaxHp: 0, auraRank: 0, ghostSprite: 0 });
+    g.x += off; g.y += off;
+    this.ghosts.set(f.slot, g);
   }
 
   constructor(host: BattleHost, m: S2CBattleStart) {
@@ -348,6 +359,7 @@ export class BattleScreen {
       const off = f.slot < 10 ? 300 : -300;
       a.x += off; a.y += off;
       this.fighters.set(f.slot, a);
+      this.addGhost(f, off);
     }
     const no = String(Math.max(0, m.field)).padStart(2, "0");
     if (this.quick) this.tiles = new Uint16Array(0); // 不画背景
@@ -415,7 +427,7 @@ export class BattleScreen {
     return (now) => {
       if (!started) { started = true; this.startAt = now; }
       const t = Math.min(1, (now - this.startAt) / Math.max(FRAME, 600 / battleSpeed()));
-      for (const a of this.fighters.values()) {
+      for (const a of [...this.fighters.values(), ...this.ghosts.values()]) {
         const off = (a.f.slot < 10 ? 300 : -300) * (1 - t);
         a.x = a.homeX + off; a.y = a.homeY + off;
       }
@@ -529,7 +541,7 @@ export class BattleScreen {
           const off = a.f.slot < 10 ? 400 : -400;
           const moves = runners.map((r) => this.moveStep(r, () => [r.homeX + off, r.homeY + off], 900, false));
           steps.push((now) => moves.map((m) => m(now)).every(Boolean));
-          steps.push(this.waitStep(1, () => { for (const r of runners) r.gone = true; }));
+          steps.push(this.waitStep(1, () => { for (const r of runners) { r.gone = true; const g = this.ghosts.get(r.f.slot); if (g) g.gone = true; } }));
         } else {
           steps.push(this.waitStep(1, () => { a.dir = (a.dir + 4) & 7; }));
           const off = a.f.slot < 10 ? 40 : -40;
@@ -556,7 +568,7 @@ export class BattleScreen {
         steps.push(this.waitStep(400, (now) => { this.popup(a, now, { icon: CG.ICON_LEAVE }); a.dir = (a.dir + 4) & 7; }));
         const off = a.f.slot < 10 ? 400 : -400;
         steps.push(this.moveStep(a, () => [a.homeX + off, a.homeY + off], 900, false));
-        steps.push(this.waitStep(1, () => { a.gone = true; }));
+        steps.push(this.waitStep(1, () => { a.gone = true; const g = this.ghosts.get(a.f.slot); if (g) g.gone = true; }));
         break;
       }
       case "flee": {
@@ -564,7 +576,7 @@ export class BattleScreen {
         steps.push(this.waitStep(1, () => { a.dir = (a.homeDir() + 4) & 7; }));
         const off = a.f.slot < 10 ? 400 : -400;
         steps.push(this.moveStep(a, () => [a.homeX + off, a.homeY + off], 700, false));
-        steps.push(this.waitStep(1, () => { a.gone = true; }));
+        steps.push(this.waitStep(1, () => { a.gone = true; const g = this.ghosts.get(a.f.slot); if (g) g.gone = true; }));
         break;
       }
       case "abduct":
@@ -605,7 +617,7 @@ export class BattleScreen {
       case "petout": {
         // BATTLE_PetOut（BS f1）：主人头上冒"Go!"（oft.cpp case 62），新的宠物从画面外跑进来
         const f: BattleFighter = { slot: e.target, name: e.name, sprite: e.sprite, level: e.level, hp: e.hp, maxHp: e.maxHp, mp: 0, maxMp: 0,
-          rideName: "", rideLevel: 0, rideHp: 0, rideMaxHp: 0, fallSprite: 0, auraRank: 0 };
+          rideName: "", rideLevel: 0, rideHp: 0, rideMaxHp: 0, fallSprite: 0, auraRank: 0, ghostSprite: 0 };
         const n = new Fighter(f);
         const off = f.slot < 10 ? 400 : -400;
         steps.push(this.waitStep(400, (now) => { this.popup(a, now, { icon: CG.ICON_GO }); }));
@@ -650,9 +662,12 @@ export class BattleScreen {
         steps.push(this.waitStep(1, () => { a.hidden = true; a.x = a.homeX; a.y = a.homeY; }));
         break;
       }
-      case "item":
+      case "item": {
+        const g = this.ghosts.get(a.f.slot);
+        if (g) steps.push(this.waitStep(1, (now) => g.play(HAPPY, now)));
         // 道具（BJ，使用者身上放出 SPR_item3）：播放同咒术
-        return this.magicSteps(a, group, ITEM_EFFECT_USER);
+        return [...steps, ...this.magicSteps(a, group, ITEM_EFFECT_USER)];
+      }
       case "regen":
         // 咒 / 恩 / 祝每回合的增减（BD）：HP 绿字、MP 黄字（减少时红字）
         steps.push(this.waitStep(500, (now) => {
@@ -666,7 +681,7 @@ export class BattleScreen {
       case "revive": {
         const t = this.fighters.get(e.target);
         if (!t) break;
-        steps.push(this.waitStep(1, (now) => { this.showSkill(e.skill, now); a.play(ANIM.ATTACK, now); }));
+        steps.push(this.waitStep(1, (now) => { this.showSkill(e.skill, now); a.play(ANIM.ATTACK, now); this.ghosts.get(a.f.slot)?.play(HAPPY, now); }));
         steps.push(this.waitStep(600, (now) => {
           t.hp = e.hp; t.status = e.status;
           if (e.kind === "revive") { t.dead = false; t.play(ANIM.STAND, now, true); }
@@ -912,6 +927,15 @@ export class BattleScreen {
       const dx = a.homeX - t.homeX, dy = a.homeY - t.homeY, len = Math.hypot(dx, dy) || 1;
       return [t.homeX + dx / len * 64, t.homeY + dy / len * 64]; // case 1：距离 ≤ 32×2 就到了
     };
+    const ghost = this.ghosts.get(a.f.slot);
+    const ghostFront = (t: Fighter): [number, number] => {
+      const [x, y] = front(t);
+      return [x + (a.f.slot < 10 ? 28 : -28), y + 20]; // 同陪練錯開少少，唔完全重疊
+    };
+    const bothWalk = (tx: () => [number, number], gx: () => [number, number]) => {
+      const steps2 = [this.walkStep(a, tx), ...(ghost && !ghost.gone ? [this.walkStep(ghost, gx)] : [])];
+      return (now: number) => steps2.map((st) => st(now)).every(Boolean);
+    };
     if (a.hidden) {
       // 地球一周的第二回合（BI，oft.cpp ATT_IN）：己方从左上角 (−SCREEN_OUT, 8)、敌方从右下角进场，走到目标面前攻击，打完照常走回原位
       steps.push(this.waitStep(1, (now) => {
@@ -919,14 +943,14 @@ export class BattleScreen {
         [a.x, a.y] = a.f.slot < 10 ? [-80, 8] : [880, 592];
         this.showSkill(first.skill, now);
       }));
-      steps.push(this.walkStep(a, () => front(t0)));
+      steps.push(bothWalk(() => front(t0), () => ghostFront(t0)));
     } else {
       steps.push(this.waitStep(1, (now) => {
         this.showSkill(first.skill, now);
         this.skillIcon(a, first.icon, now);
         if (first.kind === "counter") this.popup(a, now, { icon: CG.ICON_COUNTER });
       }));
-      steps.push(this.walkStep(a, () => front(t0)));
+      steps.push(bothWalk(() => front(t0), () => ghostFront(t0)));
     }
     for (const e of group) {
       const t = this.fighters.get(e.target);
@@ -950,6 +974,7 @@ export class BattleScreen {
         if (at === 0) {
           at = now;
           a.dir = dirToward(t.x - a.x, t.y - a.y);
+          if (ghost && !ghost.gone) { ghost.dir = dirToward(t.x - ghost.x, t.y - ghost.y); ghost.play(ANIM.ATTACK, now); }
           a.play(ANIM.ATTACK, now, false, () => strike(this.vnow)); // 命中帧的时刻（不是这一步开始的时刻），否则挨打的动作一开始就已经播完
           a.setExtraHit((mk, isLast) => {
             const tg = g ?? t;
@@ -971,7 +996,7 @@ export class BattleScreen {
       });
       if (g) steps.push(this.moveStep(g, () => [g.homeX, g.homeY], 200));
     }
-    const walkHome = this.walkStep(a, () => [a.homeX, a.homeY]);
+    const walkHome = bothWalk(() => [a.homeX, a.homeY], () => ghost ? [ghost.homeX, ghost.homeY] : [a.homeX, a.homeY]);
     // Let the reflected KO finish before the queue advances. Quick battle doesn't run frame motion.
     steps.push(first.result === "reflect" && (first.actorRideHp > 0 || first.actorFall)
       ? (now) => a.dead ? this.quick || (!a.motion && a.idle(this.host.assets, now)) : walkHome(now)
@@ -1399,7 +1424,11 @@ export class BattleScreen {
 
   private drawFighters(now: number) {
     const ui = this.host.ui, assets = this.host.assets;
-    const list = [...this.fighters.values()].filter((a) => !a.gone && !a.hidden).sort((p, q) => p.y - q.y);
+    for (const [slot, g] of this.ghosts) {
+      const owner = this.fighters.get(slot);
+      if (!owner || owner.gone || owner.dead) g.gone = true;
+    }
+    const list = [...this.fighters.values(), ...this.ghosts.values()].filter((a) => !a.gone && !a.hidden).sort((p, q) => p.y - q.y);
     for (const a of list) {
       const fr = a.frame(assets, now);
       a.rect = null;
@@ -1425,6 +1454,7 @@ export class BattleScreen {
       if (a.reversed && !a.dead) this.animAt(FX.REVERSE, a.x, a.y - 64, now); // BR：属性反转中（SPR_zokusei 循环）
     }
     for (const a of list) {
+      if ([...this.ghosts.values()].includes(a)) continue; // ghost 冇名、冇血條、唔可點選
       // 宠物排行榜光環徽章（auraRank 1..3：总战力头三名出战宠物 / 骑住上榜宠的主人，petrank.go）
       if (!a.dead && a.f.auraRank > 0) {
         const bx = Math.round(a.x) + viewOx(), by = Math.round(a.y - 122);

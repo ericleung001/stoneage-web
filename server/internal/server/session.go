@@ -84,6 +84,9 @@ type Server struct {
 	// DisableRegistration 关闭新账号注册（config.yaml allowRegistration: false，封测 / 维护用）；
 	// 零值 = 开放（与原版行为一致）。登录、令牌登录、找回密码、GM /setpw 都不受影响
 	DisableRegistration bool
+	// Maintenance 是維護模式管理器（GM menu /maintenance，world/maintenance.go）：
+	// 開啟時非 GM 新登入／註冊／入角色被擋並收到維護公告文字，GM/admin 照常入。
+	Maintenance *world.MaintenanceManager
 
 	mu     sync.Mutex
 	online map[int64]*session // 角色 ID → 当前在线的会话（跨线路唯一）
@@ -122,6 +125,18 @@ func (s *Server) maxChars() int {
 		return s.MaxChars
 	}
 	return MaxChars
+}
+
+// maintenanceBlock：維護模式開住而且帳號唔係 GM 時，回傳俾玩家睇嘅維護訊息。
+func (s *Server) maintenanceBlock(account string) (string, bool) {
+	if s.Maintenance == nil {
+		return "", false
+	}
+	st := s.Maintenance.State()
+	if !st.Enabled || s.GMs[strings.ToLower(account)] {
+		return "", false
+	}
+	return "維護中：" + st.Text, true
 }
 
 func (s *Server) line(id int) *Line {
@@ -204,6 +219,11 @@ func (s *session) run(parent context.Context) {
 	defer cancel()
 	go s.writeLoop(ctx)
 	s.Send(&proto.Hello{Version: Version, ServerTime: int(time.Now().Unix()), RegistrationClosed: s.srv.DisableRegistration})
+	if s.srv.Maintenance != nil {
+		if st := s.srv.Maintenance.State(); st.Enabled {
+			s.Send(&proto.MaintenanceState{Enabled: true, Text: st.Text})
+		}
+	}
 
 	tokens, last := float64(msgsPerSecond), time.Now()
 	for {
@@ -349,6 +369,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 	st := s.srv.Store
 	switch m := m.(type) {
 	case *proto.Register:
+		if msg, blocked := s.srv.maintenanceBlock(m.Account); blocked {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
 		if s.srv.DisableRegistration {
 			// 注册关闭时一律回同一句，不看账号格式 / 存在与否，免得被拿来猜账号
 			s.Send(&proto.AuthResult{OK: false, Message: "目前未开放注册"})
@@ -463,6 +487,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 			s.Send(&proto.AuthResult{OK: false, Message: msg})
 			return
 		}
+		if msg, blocked := s.srv.maintenanceBlock(a.Name); blocked {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
 		s.account = a
 		s.Send(&proto.AuthResult{OK: true, Message: "登录成功", Token: s.issueToken(ctx, m.Remember), Remember: m.Remember})
 		s.sendServerList()
@@ -490,6 +518,10 @@ func (s *session) handleAuth(ctx context.Context, m proto.Message) {
 		}
 		lim.ok(ipKey)
 		if msg := s.banMessage(ctx, a.Name); msg != "" {
+			s.Send(&proto.AuthResult{OK: false, Message: msg})
+			return
+		}
+		if msg, blocked := s.srv.maintenanceBlock(a.Name); blocked {
 			s.Send(&proto.AuthResult{OK: false, Message: msg})
 			return
 		}
@@ -583,6 +615,10 @@ func (s *session) handleLobby(ctx context.Context, m proto.Message) {
 	case *proto.CharList:
 		s.sendCharList(ctx)
 	case *proto.CharCreate:
+		if msg, blocked := s.srv.maintenanceBlock(s.account.Name); blocked {
+			s.fail("maintenance", msg)
+			return
+		}
 		s.createChar(ctx, m)
 	case *proto.CharDelete:
 		s.srv.mu.Lock()
@@ -597,6 +633,10 @@ func (s *session) handleLobby(ctx context.Context, m proto.Message) {
 		}
 		s.sendCharList(ctx)
 	case *proto.CharEnter:
+		if msg, blocked := s.srv.maintenanceBlock(s.account.Name); blocked {
+			s.fail("maintenance", msg)
+			return
+		}
 		if msg := s.banMessage(ctx, s.account.Name); msg != "" {
 			s.fail("banned", msg)
 			return

@@ -15,11 +15,12 @@ import { FONT_PAL, Menus, saveSettings, settings } from "./menus.ts";
 import { ACTION_KEYS } from "./actions.ts";
 import { ETC, FieldPanel } from "./fieldpanel.ts";
 import { BattleScreen } from "./battle.ts";
-import { Shop } from "./shop.ts";
+import { Shop, buyCapacityCount } from "./shop.ts";
 import { PetSkillShop, drawPetSelect } from "./petshop.ts";
 import { loadAi } from "./ai.ts";
 import { TouchControls, coarsePointer, resolveTouchEnabled } from "./touch.ts";
 import { bossBanner, bossDetail, bossHpPct, bossTitle, type BossBanner } from "./worldboss.ts";
+import { maintenanceBanner, maintenanceLines, type MaintenanceBanner } from "./maintenance.ts";
 import { AiMemory } from "./aismart.ts";
 import { battleChatLayout, battleLogBox, chatLayout, chatLineY } from "./chatlayout.ts";
 import type { AddressEntry, CharSummary, GmEntry, GmItem, PartyMember, QuestEntry, S2CBattleEnd, S2CBattleStart, S2CFamilyStatus, S2CGmDetail, S2CGmGiftList, S2CInventory, S2CNpcWindow, S2CPets, S2CStatus, ServerGroup } from "./proto.gen.ts";
@@ -154,6 +155,10 @@ const shop = new Shop({
   gold: () => inventory.gold,
   level: () => selfStatus?.level ?? 1,
   freeSlots: () => BAG_SLOTS - inventory.items.filter((it) => it.slot >= EQUIP_SLOTS).length,
+  buyCapacity: (it) => buyCapacityCount(
+    BAG_SLOTS - inventory.items.filter((x) => x.slot >= EQUIP_SLOTS).length,
+    inventory.items.filter((x) => x.slot >= EQUIP_SLOTS && x.id === it.id && x.name === it.name).map((x) => x.pile),
+    it.maxPile),
 });
 
 function wrap(text: string, max = 36): string[] {
@@ -316,6 +321,7 @@ const app: App = {
       const reconnect = field !== null && code !== CLOSE_KICKED && loadToken() !== null && loadResume() !== null;
       app.net = null;
       field = null;
+      maintenance = null;
       battle = null;
       pendingBattle = null;
       if (!reconnect) saveResume(null);
@@ -351,6 +357,7 @@ const app: App = {
       app.message(lines.join("\n"));
     });
     c.on("WorldBoss", (m) => { boss = bossBanner(boss, m); }); // 世界 Boss 出現 / 血量更新 / 消失（公告文字經 ChatMsg 嚟）
+    c.on("MaintenanceState", (m) => { maintenance = maintenanceBanner(m); }); // 維護長橫額：開維護/改字即時顯示，重新開放消失
     c.on("ArenaState", (m) => { if (screen instanceof FieldScreen) screen.menus.setArenaState(m); });
     c.on("AccountInfo", (m) => { if (screen instanceof FieldScreen) screen.menus.setAccountInfo(m); });
     c.on("AccountResult", (m) => { chat(m.message, m.ok ? FONT.GREEN : FONT.RED); if (screen instanceof FieldScreen) screen.menus.accountResult(m.ok); });
@@ -531,6 +538,7 @@ const app: App = {
     battle = null;
     pendingBattle = null;
     gmItems = [];
+    maintenance = null; // 入遊戲後服務端會再送維護狀態（開住先有）
     offlineArmed = false;
     chatLog.length = 0;
     audio.fadeOutBgm(); // 选好人物：选人物的音乐淡出（PROC_CHAR_LOGIN_START）
@@ -569,6 +577,7 @@ let familyStatus: S2CFamilyStatus | null = null; // F 状态（家族、职位�
 let gmItems: GmItem[] = []; // GM 指令选单（不是 GM 时是空的）
 let offlineArmed = false; // 离线挂机已开启（服务端 OfflineState 通知，系统窗口开关显示用）
 let boss: BossBanner | null = null; // 世界 Boss 橫額（WorldBoss 訊息，worldboss.ts）
+let maintenance: MaintenanceBanner | null = null; // 維護模式長橫額（MaintenanceState，maintenance.ts；重新開放先消失）
 let questLog: QuestEntry[] = []; // 任务日志（QuestLog，上线与旗标变动时服务端送）
 let questAvail: QuestEntry[] = []; // 可以接的任务（QuestLog.available）
 // 智能战斗学到的伤害：每个角色一份（换角色时换）
@@ -1073,9 +1082,21 @@ class FieldScreen implements Screen {
     }
     // 聊天欄貼左下角、右上 HUD 貼右邊：呢段用真座標（originX=0），唔跟 800 置中
     ui.originX = 0;
+    // 維護模式長橫額（頂置中）：開維護期間長顯示 GM 公告文字，重新開放先消失
+    let bannerY = 36;
+    if (maintenance) {
+      const lines = maintenanceLines(display(maintenance.text));
+      const bw = Math.min(560, VIEW_W - 24), bx = (VIEW_W - bw) / 2, bh = 30 + lines.length * 20;
+      ui.box(bx, bannerY, bx + bw, bannerY + bh, "rgba(60,20,8,0.88)", true);
+      ui.box(bx, bannerY, bx + bw, bannerY + bh, "#e67e22", false);
+      const title = display("維護公告");
+      ui.textRaw(bx + (bw - measure(title)) / 2, bannerY + 6, title, FONT.YELLOW);
+      lines.forEach((line, i) => ui.textRaw(bx + (bw - measure(line)) / 2, bannerY + 28 + i * 20, line, FONT.WHITE));
+      bannerY += bh + 8;
+    }
     // 世界 Boss 橫額（頂置中）：名 + 位置、血條、參與人數同倒數
     if (boss) {
-      const bw = 420, bx = (VIEW_W - bw) / 2, by = 36;
+      const bw = 420, bx = (VIEW_W - bw) / 2, by = bannerY;
       ui.box(bx, by, bx + bw, by + 52, "rgba(0,0,0,0.65)", true);
       ui.box(bx, by, bx + bw, by + 52, "#c0392b", false);
       const title = display(bossTitle(boss)), detail = display(bossDetail(boss, Date.now()));

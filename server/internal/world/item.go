@@ -218,6 +218,13 @@ func (w *World) equipMods(items []*Item, base [5]int) (mods [data.ModCount]int, 
 // 依次是空手（拳套）、斧、棍、枪、弓；显示的形象 = 基本形象 + 武器种类（0..4），其他武器（回力镖、投掷类）用基本形象。
 // equipSprite 是现在的形象：骑着宠物时是骑乘形象（ride.go），否则是拿着武器的形象。
 func (w *World) equipSprite(e *entity) int {
+	if e.companionOf != nil {
+		// 陪練騎寵只係外觀：跟主人目前騎緊嘅寵，唔 set pets.Ride，唔加任何數值。
+		if s := w.rideSprite(e.companionOf); s > 0 {
+			return s
+		}
+		return 100010
+	}
 	if e.char.Pig > 0 {
 		return pigSprite // 乌力化中（_CHAR_complianceParameter 保留乌力的形象）
 	}
@@ -372,6 +379,11 @@ func (w *World) itemsChanged(e *entity) {
 
 // updateSprite：形象变了就告诉看得到的人（CHAR_sendCToArroundCharacter）。
 func (w *World) updateSprite(e *entity) {
+	if e.companionOf == nil {
+		for _, c := range w.companionsOf(e) {
+			w.updateSprite(c)
+		}
+	}
 	if s := w.equipSprite(e); s != e.sprite {
 		e.sprite = s
 		for _, o := range w.floors[e.floor] {

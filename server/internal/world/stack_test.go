@@ -267,3 +267,18 @@ func TestGiftRedeemWithStarterBagStacks(t *testing.T) {
 		}
 	})
 }
+
+// 素材/合寵藥/精石/金屬/寶石疊99；裝備/技能罐頭/騎乘書唔疊。
+func TestMaterialStackScope(t *testing.T) {
+	_, _, g := setup(t)
+	for _, id := range []int{1546, 20790, 20285, 20287} {
+		if g.Items[id] == nil || g.Items[id].MaxPile != 99 {
+			t.Errorf("道具 %d 應疊99，得到 %+v", id, g.Items[id])
+		}
+	}
+	for _, id := range []int{0, 2386, 26008, 19005, 1345} {
+		if g.Items[id] != nil && g.Items[id].MaxPile > 1 {
+			t.Errorf("道具 %d 唔應疊，MaxPile=%d", id, g.Items[id].MaxPile)
+		}
+	}
+}

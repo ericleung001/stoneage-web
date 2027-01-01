@@ -18,9 +18,9 @@ func TestFixedLargeRangeNPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][3]int{ // 名字 → floor, x, y（出生矩形中心）
-		"卡坦":          {100, 377, 190},
+		"卡坦":         {100, 377, 190},
 		"天缺浪人 Lv：87": {7000, 98, 115},
-		"女子":          {7000, 170, 172},
+		"女子":         {7000, 170, 172},
 		"欧兰多　Lv:100": {7005, 39, 25},
 		"屋大维　Lv:93":  {7008, 1, 9},
 		"琉息斯　Lv:114": {7008, 16, 17},
@@ -55,5 +55,44 @@ func TestFixedLargeRangeNPC(t *testing.T) {
 	}
 	if found != 6 {
 		t.Errorf("大範圍隨機 NPC 應得 6 個，實際 %d", found)
+	}
+}
+
+// 隨機 NPC 出生避開傳送格。
+func TestBornPointExcludesWarp(t *testing.T) {
+	w, _, g := setup(t)
+	checked := 0
+	for floor, list := range g.NPCs {
+		for i := range list {
+			n := &list[i]
+			if n.X2 <= n.X1 && n.Y2 <= n.Y1 {
+				continue
+			}
+			// 只驗矩形內有非傳送可走格嘅 NPC
+			has := false
+			for y := n.Y1; y <= n.Y2 && !has; y++ {
+				for x := n.X1; x <= n.X2; x++ {
+					if _, warp := g.WarpAt(floor, x, y); !warp && g.Tiles.Walkable(g.Floors[floor], x, y) {
+						has = true
+						break
+					}
+				}
+			}
+			if !has {
+				continue
+			}
+			checked++
+			for seed := uint64(1); seed <= 5; seed++ {
+				world := &World{game: g, rnd: rand.New(rand.NewPCG(seed, 7))}
+				x, y := world.bornPoint(n)
+				if _, warp := g.WarpAt(floor, x, y); warp {
+					t.Errorf("%s floor %d bornPoint (%d,%d) 企傳送格", n.Name, floor, x, y)
+				}
+			}
+			_ = w
+		}
+	}
+	if checked == 0 {
+		t.Fatal("冇隨機 NPC 可驗")
 	}
 }

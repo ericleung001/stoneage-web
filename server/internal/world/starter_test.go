@@ -70,7 +70,7 @@ func TestStarterPackBagFullDefers(t *testing.T) {
 	// 塞滿背包（45 格）先上線
 	inv := &inventory{}
 	for i := data.EquipSlots; i < data.ItemSlots; i++ {
-		inv[i] = &Item{ID: 13088, Pile: 1} // 騎乘書唔疊加，塞滿先係真滿
+		inv[i] = &Item{ID: 2386, Pile: 1} // 技能罐頭唔疊加，塞滿先係真滿
 	}
 	c.Items = inv.String()
 	cl := &fakeClient{}
@@ -526,6 +526,50 @@ func TestOwnerDeadRealTeammateAliveContinues(t *testing.T) {
 		}
 		if room.timer != nil {
 			room.timer.Stop()
+		}
+	})
+}
+
+// 陪練騎寵/出戰寵只係外觀：跟主人騎乘形象、ghostSprite 跟主人出戰寵，唔加騎寵數值。
+func TestCompanionVisualRideAndGhost(t *testing.T) {
+	w, db, g := setup(t)
+	w.Rules.Starter.Enabled = true
+	tiger := petByTemp(t, g, 193)
+	c, _ := petOwner(t, w, db, "visualowner", 20, 100)
+	id := int(c.ID)
+	rideSlot := givePet(t, w, id, tiger, 1)
+	battleSlot := givePet(t, w, id, tiger, 1)
+	w.Do(func() {
+		e := w.players[id]
+		e.pets.Pets[rideSlot].VariableAI = 100 * 100
+		e.pets.Battle = battleSlot
+	})
+	w.PetRide(id, rideSlot)
+	w.Do(func() {
+		e := w.players[id]
+		// PetRide 會清 Battle 如果同格；呢度唔同格，確保出戰寵仲喺度
+		e.pets.Battle = battleSlot
+		w.useDoll(e)
+		comps := w.companionsOf(e)
+		if len(comps) != 1 {
+			t.Fatalf("應召喚1名陪練，得到 %d", len(comps))
+		}
+		comp := comps[0]
+		if comp.sprite != w.rideSprite(e) || comp.sprite == 100010 {
+			t.Errorf("陪練應跟主人騎乘外觀 %d，得到 %d", w.rideSprite(e), comp.sprite)
+		}
+		if comp.pets.Ride >= 0 {
+			t.Error("陪練唔應真係 set pets.Ride（會加數值）")
+		}
+		room := &battleRoom{members: []*entity{e, comp}}
+		comp.fight = &fight{room: room, slot: 1}
+		f := &battle.Fighter{Slot: 1, Name: comp.name, Sprite: comp.sprite}
+		bf := w.fighterInfo(room, f)
+		if bf.GhostSprite != e.pets.Pets[battleSlot].Sprite {
+			t.Errorf("ghostSprite 應跟主人出戰寵 %d，得到 %d", e.pets.Pets[battleSlot].Sprite, bf.GhostSprite)
+		}
+		if bf.RideMaxHp != 0 {
+			t.Error("陪練唔應有騎寵血條/數值")
 		}
 	})
 }
