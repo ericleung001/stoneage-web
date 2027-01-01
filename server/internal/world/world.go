@@ -237,8 +237,30 @@ func New(game *data.Game, db store.Store, log *slog.Logger, seed int64) *World {
 }
 
 // bornPoint 在出生矩形内随机挑一格可走的位置（原版 npcgen 在 borncenter 范围内随机出生）；找不到时用中心点。
+// 大範圍隨機 NPC（矩形任一邊 >5 格，Leung 2027-01-01 批准固定）：固定企中心格，唔再成條海岸/成區隨機搵唔到。
+// 呢類得 6 個（卡坦、天缺浪人、伊甸女子/歐蘭多/琉息斯/屋大維），中心格實測全部可走、唔係傳送點；
+// 細範圍（5x5 左右嘅伊甸市民等）維持原版隨機。
 func (w *World) bornPoint(n *data.NPC) (int, int) {
 	f := w.game.Floors[n.Floor]
+	if n.X2-n.X1 > 5 || n.Y2-n.Y1 > 5 {
+		if w.game.Tiles.Walkable(f, n.X, n.Y) {
+			return n.X, n.Y
+		}
+		// 中心唔可走就由中心向外逐圈搵最近可走格（deterministic，唔隨機）
+		for r := 1; r <= max(n.X2-n.X1, n.Y2-n.Y1); r++ {
+			for dy := -r; dy <= r; dy++ {
+				for dx := -r; dx <= r; dx++ {
+					if max(abs(dx), abs(dy)) != r {
+						continue
+					}
+					if x, y := n.X+dx, n.Y+dy; x >= n.X1 && x <= n.X2 && y >= n.Y1 && y <= n.Y2 && w.game.Tiles.Walkable(f, x, y) {
+						return x, y
+					}
+				}
+			}
+		}
+		return n.X, n.Y
+	}
 	if n.X2 > n.X1 || n.Y2 > n.Y1 {
 		for try := 0; try < 20; try++ {
 			x := n.X1 + w.rnd.IntN(n.X2-n.X1+1)
