@@ -1,5 +1,5 @@
 // 新手指南內容與提示邏輯測試。運行：node client/test/guide.test.ts
-import { GUIDE_SECTIONS, LEVEL_SPOTS, LOGIN_ANNOUNCE, LOGIN_TUTORIAL, recommendedSpot, shouldShowGuideHint, wrapGuideText } from "../src/guide.ts";
+import { GUIDE_ROWS_PER_PAGE, GUIDE_SECTIONS, LEVEL_SPOTS, LOGIN_ANNOUNCE, LOGIN_TUTORIAL, GuideWindow, guideSectionPages, paginateInfoPages, recommendedSpot, shouldShowGuideHint, wrapGuideText } from "../src/guide.ts";
 import { display, setLang } from "../src/i18n.ts";
 
 let fail = 0;
@@ -51,6 +51,50 @@ ok(recommendedSpot(1) === 0 && recommendedSpot(12) === 1 && recommendedSpot(25) 
   && recommendedSpot(140) === 9, "按等級推薦地點正確（Lv12 去第二段）");
 ok(all.includes("不用每场重新换"), "指南說明出戰寵保留設定");
 ok(all.includes("陪练公仔") && all.includes("金牌陪练"), "指南包含陪練公仔說明");
+
+// 長章節分頁：每頁唔超窗口行數、唔丟字，長章（寵物/騎乘/組隊/轉生/活動）多過一頁
+for (const s of GUIDE_SECTIONS) {
+  const pages = guideSectionPages(s.lines);
+  ok(pages.every((pg) => pg.length <= GUIDE_ROWS_PER_PAGE), `「${s.title}」每頁 <= ${GUIDE_ROWS_PER_PAGE} 行`);
+  ok(pages.flat().filter(Boolean).join("") === s.lines.flatMap((l) => wrapGuideText(l, 27)).join(""), `「${s.title}」分頁唔丟字`);
+  ok(pages.every((pg) => pg[0] !== "" && pg[pg.length - 1] !== ""), `「${s.title}」頁首尾冇空行`);
+}
+for (const id of ["pets", "riding", "party", "rebirth", "events"])
+  ok(guideSectionPages(GUIDE_SECTIONS.find((s) => s.id === id)!.lines).length > 1, `${id} 長章節有分頁`);
+// 幾何：內容 Y+64 起行距19，17行尾 Y+368，分頁掣 Y+406、頁腳 Y+436 唔重疊
+ok(64 + (GUIDE_ROWS_PER_PAGE - 1) * 19 + 14 < 480 - 74, "指南尾行唔疊分頁掣");
+// 登入面板拆頁：闊屏（約50字x15行）同窄屏高面板（約51字x15行）都唔截斷唔丟字
+for (const [maxChars, rows] of [[50, 15], [51, 15], [28, 15]] as const) {
+  const pages = paginateInfoPages(LOGIN_TUTORIAL, maxChars, rows);
+  ok(pages.every(([, b]) => b.length <= rows), `登入教程 ${maxChars}字x${rows}行 每頁唔超行數`);
+  ok(pages.flatMap(([, b]) => b).filter(Boolean).join("") ===
+     LOGIN_TUTORIAL.flatMap(([, b]) => b.flatMap((l) => wrapGuideText(l, maxChars))).join(""),
+     `登入教程 ${maxChars}字 拆頁唔丟字`);
+  ok(pages.some(([h]) => h.includes("（续）")), `登入教程 ${maxChars}字 長章有續頁`);
+}
+
+// 關閉指南：撳窗口外、右上角✕、底部關閉掣都閂到（close 唔再無限遞迴）
+{
+  const mockUi = (clickedId: string) => ({
+    originX: 0, bottomLine: "",
+    window() {}, box() {}, hitBox() { return false; },
+    hovered() { return false; },
+    clicked(id: string) { return id === clickedId; },
+    text(_x: number, _y: number, _t: string, _c: string, id?: string) { return id === clickedId; },
+  }) as never;
+  for (const id of ["guide-outside", "guide-close-x", "guide-close"]) {
+    const g = new GuideWindow();
+    g.open = true;
+    g.frameWindow(mockUi(id), []);
+    ok(!g.open, `撳 ${id} 關閉指南`);
+  }
+  const g = new GuideWindow();
+  g.open = true;
+  g.frameWindow(mockUi(""), []);
+  ok(g.open, "冇撳關閉時指南保持開啟");
+  g.close();
+  ok(!g.open, "close() 直接關閉");
+}
 
 console.log(fail ? `${fail} 项失败` : "全部通过");
 process.exit(fail ? 1 : 0);

@@ -975,7 +975,7 @@ class FieldScreen implements Screen {
     if (now - this.seenSavedAt > 5000) { this.seenSavedAt = now; f.saveSeen(); } // 看过的格子每 5 秒存一次
     // Esc 开关系统窗口、Ctrl+S 开关状态窗口（原版 MenuToggleFlag ^= JOY_ESC / JOY_CTRL_S）
     if (!modal && !this.input) {
-      if (keyPressed.has("Escape")) { if (this.chatWnd) this.chatWnd = false; else if (this.menus.ai.open) this.menus.ai.close(); else if (this.menus.mapOpen) this.menus.toggleMap(); else if (!this.menus.gm.open) this.menus.toggleSystem(); }
+      if (keyPressed.has("Escape")) { if (this.panel.guide.open) this.panel.guide.close(); else if (this.chatWnd) this.chatWnd = false; else if (this.menus.ai.open) this.menus.ai.close(); else if (this.menus.mapOpen) this.menus.toggleMap(); else if (!this.menus.gm.open) this.menus.toggleSystem(); }
 
       // PageUp / PageDown：切换自动战斗（gamemain.cpp，不说话）
       if (keyPressed.has("PageUp") || keyPressed.has("PageDown")) this.menus.toggleAuto(false);

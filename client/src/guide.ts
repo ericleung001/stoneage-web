@@ -182,6 +182,35 @@ export function wrapGuideText(text: string, maxChars: number): string[] {
   return out;
 }
 
+/** 指南窗口內容欄每頁行數：Y+64 起、行距19，17行尾行 Y+368，分頁掣 Y+406、頁腳 Y+436，唔重疊 */
+export const GUIDE_ROWS_PER_PAGE = 17;
+
+/** 章節內容折行分頁：段與段之間空一行；每頁最多 rows 行，頁首/頁尾唔留空行，唔丟字 */
+export function guideSectionPages(lines: string[], rows = GUIDE_ROWS_PER_PAGE, maxChars = 27): string[][] {
+  const wrapped = lines.flatMap((l) => [...wrapGuideText(l, maxChars), ""]);
+  const pages: string[][] = [];
+  for (let i = 0; i < wrapped.length; i += rows) {
+    const page = wrapped.slice(i, i + rows);
+    while (page.length && page[0] === "") page.shift();
+    while (page.length && page[page.length - 1] === "") page.pop();
+    if (page.length) pages.push(page);
+  }
+  return pages.length ? pages : [[]];
+}
+
+/**
+ * 登入公告/教學面板分頁：按面板實際闊高將長小節拆做多頁（續頁標「（续）」），
+ * 每頁 body 已折行、最多 rowsPerPage 行，長內容唔再俾面板底截斷。
+ */
+export function paginateInfoPages(pages: [string, string[]][], maxChars: number, rowsPerPage: number): [string, string[]][] {
+  const out: [string, string[]][] = [];
+  for (const [head, body] of pages) {
+    const chunks = guideSectionPages(body, Math.max(1, rowsPerPage), Math.max(8, maxChars));
+    chunks.forEach((chunk, i) => out.push([i === 0 ? head : `${head}（续）`, chunk]));
+  }
+  return out.length ? out : [["", []]];
+}
+
 const W = 9, H = 10;             // 指南窗口 576×480（800 置中坐标）
 const X = (800 - W * 64) / 2, Y = 56;
 
@@ -194,6 +223,7 @@ export class GuideWindow {
   private petQuery = "";
   private petSearch: InputBox | null = null;
   private certPage = 0;
+  private page = 0; // 一般章節分頁（長章節逐頁睇，唔截斷）
   private seen: boolean;
   private who: () => { level: number; trans: number };
   private sendCmd: (text: string) => void;
@@ -209,9 +239,9 @@ export class GuideWindow {
     this.seen = true;
     try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 存不了就算了，今次有效 */ }
   }
-  toggle() { this.open = !this.open; if (this.open) this.markSeen(); else this.removePetSearch(); }
+  toggle() { this.open = !this.open; if (this.open) { this.page = 0; this.markSeen(); } else this.removePetSearch(); }
   private removePetSearch() { this.petSearch?.remove(); this.petSearch = null; }
-  private close() { this.close(); this.removePetSearch(); }
+  close() { this.open = false; this.removePetSearch(); }
   /** 直接開傳送列表頁（左上快捷入口） */
   openTeleport() {
     this.section = GUIDE_SECTIONS.findIndex((s) => s.id === "teleport");
@@ -251,30 +281,46 @@ export class GuideWindow {
   frameWindow(ui: Ui, rects: [number, number, number, number][]) {
     if (!this.open) return;
     ui.originX = viewOx();
+    // 撳窗口外任何位置關閉（手機唔使搵細掣）：全畫面熱區先登記，窗口同掣之後登記喺上面，
+    // 撳窗口入面唔會誤閂；開指南嗰下點擊嘅熱區係入口掣，唔會即開即閂
+    ui.hitBox(-viewOx(), 0, VIEW_W - viewOx(), 600, "guide-outside", false);
     ui.window(X, Y, W, H, "guide-wnd");
     rects.push([X + viewOx(), Y, X + viewOx() + W * 64, Y + H * 48]);
     ui.box(X + 22, Y + 14, X + W * 64 - 22, Y + H * 48 - 14, "rgba(0,0,0,0.45)", true);
     ui.text(X + 36, Y + 24, "新手指南", FONT.YELLOW, undefined, 18);
+    // 右上角大 ✕（44×44，手機㩒得到），同底部「關閉」一樣閂窗
+    ui.box(X + W * 64 - 58, Y + 10, X + W * 64 - 14, Y + 54, ui.hovered("guide-close-x") ? "rgba(138,90,43,0.95)" : "rgba(74,48,24,0.92)", true);
+    ui.box(X + W * 64 - 58, Y + 10, X + W * 64 - 14, Y + 54, "#e6c078", false);
+    ui.hitBox(X + W * 64 - 58, Y + 10, X + W * 64 - 14, Y + 54, "guide-close-x", false);
+    ui.text(X + W * 64 - 44, Y + 23, "×", FONT.YELLOW, undefined, 18);
+    if (ui.clicked("guide-outside") || ui.clicked("guide-close-x")) { this.close(); return; }
     GUIDE_SECTIONS.forEach((s, i) => {
       const ty = Y + 64 + i * 34, on = i === this.section;
       if (on) ui.box(X + 30, ty - 5, X + 150, ty + 21, "rgba(200,160,96,0.35)", true);
-      if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) { this.section = i; if (s.id !== "petguide") this.removePetSearch(); }
+      if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) { this.section = i; this.page = 0; if (s.id !== "petguide") this.removePetSearch(); }
     });
     const s = GUIDE_SECTIONS[this.section];
     if (s.id === "leveling") { this.frameLeveling(ui); return; }
     if (s.id === "teleport") { this.frameTeleport(ui); return; }
     if (s.id === "petguide") { this.framePetGuide(ui); return; }
     if (s.id === "certificates") { this.frameCertificates(ui); return; }
+    const pages = guideSectionPages(s.lines);
+    this.page = Math.max(0, Math.min(this.page, pages.length - 1));
     let cy = Y + 64;
-    for (const line of s.lines) {
-      for (const part of wrapGuideText(line, 27)) {
-        if (cy > Y + H * 48 - 64) break;
-        ui.text(X + 168, cy, part, FONT.WHITE);
-        cy += 19;
-      }
-      cy += 6;
+    for (const part of pages[this.page]) {
+      if (part) ui.text(X + 168, cy, part, FONT.WHITE);
+      cy += 19;
+    }
+    if (pages.length > 1) {
+      const py = Y + H * 48 - 74;
+      ui.hitBox(X + 162, py - 6, X + 258, py + 22, "guide-prev", false);
+      if (ui.text(X + 168, py, "【上一页】", this.page > 0 ? FONT.AQUA : FONT.GRAY, "guide-prev")) this.page = Math.max(0, this.page - 1);
+      ui.text(X + 268, py, `${this.page + 1}/${pages.length}`, FONT.WHITE);
+      ui.hitBox(X + 322, py - 6, X + 418, py + 22, "guide-next", false);
+      if (ui.text(X + 328, py, "【下一页】", this.page < pages.length - 1 ? FONT.AQUA : FONT.GRAY, "guide-next")) this.page = Math.min(pages.length - 1, this.page + 1);
     }
     ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
+    ui.hitBox(X + W * 64 - 124, Y + H * 48 - 54, X + W * 64 - 24, Y + H * 48 - 14, "guide-close", false);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
   }
 
@@ -283,9 +329,9 @@ export class GuideWindow {
     const { level, trans } = this.who();
     const rec = recommendedSpot(level);
     let cy = Y + 56;
-    ui.text(X + 168, cy, `目前：${trans}轉 Lv.${level}`, FONT.AQUA, undefined, 16); cy += 26;
-    ui.text(X + 168, cy, "先開自動戰鬥+快速戰鬥（系統→戰鬥設定），補血補氣設定調好%數。", FONT.WHITE); cy += 22;
-    ui.text(X + 168, cy, "新手包有陪練公仔，點擊召喚金牌陪練組隊助戰（最多4名填滿5人隊）。", FONT.WHITE); cy += 28;
+    ui.text(X + 168, cy, `目前：${trans}轉 Lv.${level}`, FONT.AQUA, undefined, 16); cy += 24;
+    ui.text(X + 168, cy, "先開自動戰鬥+快速戰鬥，補血補氣調好。", FONT.WHITE); cy += 20;
+    ui.text(X + 168, cy, "新手包陪練公仔：點擊召喚金牌陪練（最多4名）。", FONT.WHITE); cy += 26;
     LEVEL_SPOTS.forEach((spot, i) => {
       const on = i === rec;
       if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 22, "rgba(200,140,40,0.35)", true);
@@ -295,16 +341,17 @@ export class GuideWindow {
         this.sendCmd(`/levelspot ${i + 1}`);
         this.close();
       }
-      cy += 26;
+      cy += 24;
     });
-    ui.text(X + 168, cy, LEVEL_SPOTS[rec].note, FONT.GRAY); cy += 24;
+    for (const part of wrapGuideText(LEVEL_SPOTS[rec].note, 27)) { ui.text(X + 168, cy, part, FONT.GRAY); cy += 19; }
     if (ui.text(X + 168, cy, `【立即傳送：${LEVEL_SPOTS[rec].name}】`, FONT.YELLOW, "guide-spot-rec")) {
       this.sendCmd("/levelspot");
       this.close();
     }
-    cy += 24;
-    ui.text(X + 168, cy, "傳送冷卻30秒；隊長傳送全隊與陪練跟隨，戰鬥中不能傳送。", FONT.GRAY);
+    cy += 22;
+    ui.text(X + 168, cy, "冷卻30秒，戰鬥中不能傳送。", FONT.GRAY);
     ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
+    ui.hitBox(X + W * 64 - 124, Y + H * 48 - 54, X + W * 64 - 24, Y + H * 48 - 14, "guide-close", false);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.close();
   }
   /** 傳送列表頁：城鎮／洞穴（只限入口層）／練功地點，一按傳送（服務端驗證） */
@@ -361,6 +408,7 @@ export class GuideWindow {
     }
     ui.text(X + 168, cy, "冷卻30秒；隊長傳送全隊與陪練跟隨。搜尋：/tp list 關鍵字", FONT.GRAY);
     ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
+    ui.hitBox(X + W * 64 - 124, Y + H * 48 - 54, X + W * 64 - 24, Y + H * 48 - 14, "guide-close", false);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.close();
   }
   /** 可捉寵物頁：繁簡搜尋（名/地點）+ 分頁，每隻兩行（等級/難度 + 主要地點座標） */
@@ -371,7 +419,7 @@ export class GuideWindow {
     if (canvas && !this.petSearch) {
       this.petSearch = new InputBox(canvas, X + 172, cy + 3, 220, 20, { maxLength: 20, placeholder: "搜索宠物名或地点" });
       this.petSearch.el.value = this.petQuery;
-      this.petSearch.el.addEventListener("keydown", (e) => e.stopPropagation());
+      this.petSearch.el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") this.close(); });
     } else this.petSearch?.setRect(X + 172, cy + 3, 220, 20);
     ui.box(X + 168, cy, X + 396, cy + 26, "rgba(255,255,255,0.35)", false);
     if (this.petSearch && this.petSearch.el.value !== this.petQuery) { this.petQuery = this.petSearch.el.value; this.petPage = 0; }
@@ -392,6 +440,7 @@ export class GuideWindow {
     ui.text(X + 268, cy, `${this.petPage + 1}/${pages}`, FONT.WHITE);
     if (ui.text(X + 328, cy, "【下一页】", FONT.AQUA, "guide-pet-next")) this.petPage = Math.min(pages - 1, this.petPage + 1);
     ui.text(X + 36, Y + H * 48 - 44, "坐标为遇敌区范围；稀有度按队伍权重估算。", FONT.GRAY);
+    ui.hitBox(X + W * 64 - 124, Y + H * 48 - 54, X + W * 64 - 24, Y + H * 48 - 14, "guide-close", false);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
   }
   /** 騎證頁：拎得到／免證／未開放，分頁顯示 */
@@ -412,6 +461,7 @@ export class GuideWindow {
       if (ui.text(X + 328, cy, "【下一页】", FONT.AQUA, "guide-cert-next")) this.certPage = Math.min(pages - 1, this.certPage + 1);
     }
     ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
+    ui.hitBox(X + W * 64 - 124, Y + H * 48 - 54, X + W * 64 - 24, Y + H * 48 - 14, "guide-close", false);
     if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
   }
 }

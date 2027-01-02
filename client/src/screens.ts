@@ -12,7 +12,7 @@ import type { CharSummary, ServerGroup } from "./proto.gen.ts";
 import { FONT, InputBox, OFFSET_640, SYS, measure, type Ui } from "./ui.ts";
 import { LANGS, getLang, setLang } from "./i18n.ts";
 import { DISCORD_INVITE_URL, VIEW_W, loginDialogRect, loginLayout, loginTopBarRect, type ViewportMode } from "./viewport.ts";
-import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL } from "./guide.ts";
+import { LOGIN_ANNOUNCE, LOGIN_TUTORIAL, paginateInfoPages } from "./guide.ts";
 import { loadAnnounceData, parseAnnounce } from "./announce.ts";
 import { RESERVED_MESSAGE, isReservedName } from "./reserved.ts";
 import { lineAvailable } from "./lines.ts";
@@ -80,6 +80,7 @@ export class LoginScreen implements Screen {
   private panel: "announce" | "tutorial" = "announce";
   private announceData: unknown = null; // 外置 announce.json 原始內容，渲染時按語言解析；攞唔到用內置
   private panelOpen = false; // 窄屏公告/教學覆蓋面板（闊屏常駐右欄）
+  private panelTall = false; // 窄屏主動開公告/教學時用高面板逐頁睇；維護自動開維持細面板唔擋表單
   private panelPage = 0;     // 公告/教學面板分頁（每頁一個小節，窄屏都睇得晒）
   private active = false;  // 这个画面还开着（自动登录 / 重连的循环看它决定要不要继续）
   private announceTimer: ReturnType<typeof setInterval> | null = null; // 登入頁定期重讀公告（維護公告長顯示/改字/重新開放即時跟）
@@ -250,20 +251,20 @@ export class LoginScreen implements Screen {
     ui.box(x, y, x + w, y + 38, "rgba(111,69,32,0.9)", true);
     const title = this.panel === "announce" ? "公告" : "新手教程";
     ui.text(x + 18, y + 10, title, FONT.YELLOW, undefined, 18);
-    if (!loginLayout(VIEW_W).wide && this.woodButton(x + w - 76, y + 6, 64, 26, "关闭", "panel-close")) this.panelOpen = false;
+    if (!loginLayout(VIEW_W).wide && this.woodButton(x + w - 76, y + 6, 64, 26, "关闭", "panel-close")) { this.panelOpen = false; this.panelTall = false; }
     // 公告 = 歡迎 + 新手速覽 + 操作提示；新手教程 = 指南各章 + 全屏說明（內容在 guide.ts，經 i18n 顯示轉換）
-    const pages = this.panel === "announce" ? (parseAnnounce(this.announceData, getLang()) ?? LOGIN_ANNOUNCE) : LOGIN_TUTORIAL;
+    const raw = this.panel === "announce" ? (parseAnnounce(this.announceData, getLang()) ?? LOGIN_ANNOUNCE) : LOGIN_TUTORIAL;
+    // 按面板實際闊高拆頁：長小節變多頁（續頁），唔再俾面板底截斷睇唔晒
+    const maxChars = Math.max(10, Math.floor((w - 36) / 14));
+    const rows = Math.max(1, Math.floor((h - 58 - 82) / 22) + 1);
+    const pages = paginateInfoPages(raw, maxChars, rows);
     this.panelPage = Math.max(0, Math.min(this.panelPage, pages.length - 1));
     const [head, body] = pages[this.panelPage];
     let cy = y + 56;
     ui.text(x + 18, cy, head, FONT.AQUA, undefined, 16); cy += 26;
     for (const line of body) {
-      // 按面板闊度粗略折行（全角約 14px）
-      const max = Math.max(10, Math.floor((w - 36) / 14));
-      for (let i = 0; i < line.length; i += max) {
-        if (cy > y + h - 58) break;
-        ui.text(x + 18, cy, line.slice(i, i + max), FONT.WHITE); cy += 22;
-      }
+      if (line) ui.text(x + 18, cy, line, FONT.WHITE);
+      cy += 22;
     }
     if (pages.length > 1) {
       const fy = y + h - 32;
@@ -297,7 +298,7 @@ export class LoginScreen implements Screen {
       } else if (this.dialog) {
         // 對話框喺下面 dialogFrame 畫（800 置中座標）
       } else {
-        this.showInputs(true);
+        this.showInputs(!(this.panelOpen && this.panelTall && !L.wide)); // 窄屏高面板覆蓋時藏輸入框，唔疊內容
         // 木牌登入表單
         const fx = L.leftX, fw = L.leftW;
         ui.box(fx, formY, fx + fw, formY + 178, "rgba(74,48,24,0.94)", true);
@@ -334,8 +335,8 @@ export class LoginScreen implements Screen {
         const aux: [string, string, () => void][] = [
           [`${this.rememberAccount ? "■" : "□"} 记住账号`, "remember-account", () => { this.rememberAccount = !this.rememberAccount; if (!this.rememberAccount) { try { localStorage.removeItem("sa-account"); } catch {} } }],
           ["忘记密码", "reset", () => this.openDialog("reset")],
-          ["公告", "aux-announce", () => { this.panel = "announce"; this.panelPage = 0; this.panelOpen = true; }],
-          ["新手教程", "aux-tutorial", () => { this.panel = "tutorial"; this.panelPage = 0; this.panelOpen = true; }],
+          ["公告", "aux-announce", () => { this.panel = "announce"; this.panelPage = 0; this.panelOpen = true; this.panelTall = true; }],
+          ["新手教程", "aux-tutorial", () => { this.panel = "tutorial"; this.panelPage = 0; this.panelOpen = true; this.panelTall = true; }],
         ];
         const aw = (fw - 36) / 4;
         aux.forEach(([label, id, fn], i) => {
@@ -345,7 +346,11 @@ export class LoginScreen implements Screen {
         if (ui.hovered("remember-account")) ui.bottomLine = "只记住账号名，不会记住密码。";
       }
       if (L.wide) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
-      else if (this.panelOpen && !this.dialog && !this.status) this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
+      else if (this.panelOpen && !this.dialog && !this.status) {
+        // 窄屏主動開：高覆蓋面板（84..556）逐頁睇得晒；維護自動開：細面板唔擋登入表單
+        if (this.panelTall) this.infoPanel(24, 84, VIEW_W - 48, 472);
+        else this.infoPanel(L.panelX, L.panelY, L.panelW, L.panelH);
+      }
     });
     ui.withOrigin(0, () => this.langSelector()); // 貼右邊座標，唔經 800 置中偏移（闊屏先唔會推出界）
     if (this.dialog) this.dialogFrame();
