@@ -4,11 +4,12 @@
 // 事实来源：docs/手册.md（练级/捕捉/骑乘/组队/转生章节）；限时活动只写「以公告为准」，
 // 不预设任何活动倍率或时段（活动框架与排程由服务端 config 决定）。
 
-import { FONT, measure, type Ui } from "./ui.ts";
+import { FONT, InputBox, measure, type Ui } from "./ui.ts";
 import { display } from "./i18n.ts";
 import { shortcutLayout, type ShortcutRect } from "./shortcuts.ts";
 import { VIEW_W, viewOx } from "./viewport.ts";
 import { TELEPORT_PAGE, clampDestPage, destPages, destRecommended, filterDests } from "./teleport.ts";
+import { CERTIFICATE_LINES, PETGUIDE_PAGE, filterPetGuide, petGuideLines } from "./petguide.ts";
 
 export interface GuideSection { id: string; title: string; lines: string[]; }
 
@@ -77,11 +78,22 @@ export const GUIDE_SECTIONS: GuideSection[] = [
       "能骑的宠物忠诚度到 100 时，宠物窗口会出现「骑乘」钮；骑着时再按一次就下来。",
       "条件：骑乘训练师的课程等级要够（四个家族村庄都有训练师）、宠物最多比人高 10 级、转生过的宠物不能骑。",
       "证书骑宠要先用对应的骑乘书学会；四色老虎按人物颜色；庄园骑宠（蓝暴、红暴）按家族守护精灵分，唔系按村分：光明精灵左迪洛斯（蓝暴）、黑暗精灵巴朵兰恩（红暴），要入庄园找秘书拎书，先要是占领该庄园的家族成员，或用庄园邀请函／通行证入场；无家族又无函证入唔到庄园。拎到骑乘书后，学书本身唔使家族，用掉学会就能骑；旧证明石同样跟自己家族的守护精灵学，加入家族后直接用掉即可。秘书派书之前派錯色已修正（光明蓝暴书、黑暗红暴书），之前派錯的书已自动换返啱色。",
-      "新手包送常用骑乘书：拉奇鲁哥、朵拉比斯、玛恩摩洛斯、卡达鲁卡斯、蓝人龙、卡卡金宝、姆伊、奇宝；已开角色登入也会补送一次。捉到对应宠物、忠诚100后使用骑乘书即可骑乘。",
+      "新手包送常用骑乘书：拉奇鲁哥、朵拉比斯、玛恩摩洛斯、卡达鲁卡斯、蓝人龙、卡卡金宝；已开角色登入也会补送一次。捉到对应宠物、忠诚100后使用骑乘书即可骑乘。姆伊、奇宝骑乘书也会送，但目前骑乘名单未支援这两只，学了也骑不到，先留住不要用。",
       "新手包还送一隻朵拉比斯（1级、忠诚100、已设出战）：用朵拉比斯骑乘书学会即可骑乘，养到100级都够用；已开角色登入也会补送。这隻是绑定宠，不能交易、摆摊、宠物邮寄或丢出，也不计入宠物排行榜。",
       "不知道还差什么：宠物窗口的详细资料第一行会写这只能不能骑、还缺哪些条件。",
       "骑着打仗时人与骑宠攻防速合并、挨打分摊伤害，骑宠 HP 到 0 就落马；骑宠也分到经验，回复道具与咒术按两边缺多少的比例分。",
     ],
+  },
+  {
+    id: "petguide", title: "可捉宠物",
+    lines: [
+      "野外可捉宠物共306种（其中302种目前遇得到，4种遇敌区被覆盖、暂时遇不到，页内有标示）。在游戏内指南「可捉宠物」页可按宠物名或地点繁简搜寻，看等级、主要地点坐标、出现稀有度与捕捉难度。",
+      "捕捉难度分易捉、普通、难捉、极难、近乎捉不到；极难以下先打残血、催眠再捉。部分宠物要带指定道具才捉得到，页内有写明。",
+    ],
+  },
+  {
+    id: "certificates", title: "骑证取得",
+    lines: CERTIFICATE_LINES,
   },
   {
     id: "party", title: "组队",
@@ -135,7 +147,7 @@ export const LOGIN_ANNOUNCE: [string, string[]][] = [
     "出生村先登记记录点、认护士与道具店，再按画面上方「任务查询」看可接任务。",
     "村子周边遇敌练级，每升一级在状态窗口（Ctrl+S）分配 3 点点数。",
     "战斗中按「捕捉」抓宠物：捉宠前打到残血、让它睡着再捉，成功率更高；宠物窗口 Ctrl+P 管出战与待命。",
-    "新手包送常用骑乘书（拉奇鲁哥、朵拉比斯、玛恩摩洛斯、卡达鲁卡斯、蓝人龙、卡卡金宝、姆伊、奇宝），已开角色也会补送一次；宠物忠诚100后使用对应书，宠物窗口就有「骑乘」钮。组队按画面上方「组队」钮（最多 5 人）。",
+    "新手包送常用骑乘书（拉奇鲁哥、朵拉比斯、玛恩摩洛斯、卡达鲁卡斯、蓝人龙、卡卡金宝），已开角色也会补送一次；宠物忠诚100后使用对应书，宠物窗口就有「骑乘」钮。姆伊、奇宝书目前未支援骑乘，先留住不要用。组队按画面上方「组队」钮（最多 5 人）。",
     "80 级以上做完考古家任务、带齐守护兽，可找精灵王转生；限时活动以公告为准。",
     "世界频道与星球频道新手一开始就能用（不用转生/等级/声望），每句之间隔 5 秒防刷屏；找人组队、问问题都可以直接喊。",
     "进游戏后按画面左上「新手指南」，有练级、宠物、骑乘、组队、转生、活动的详细说明。",
@@ -178,6 +190,10 @@ export class GuideWindow {
   private section = 0;
   private tpCat: "town" | "cave" | "level" = "town";
   private tpPage = 0;
+  private petPage = 0;
+  private petQuery = "";
+  private petSearch: InputBox | null = null;
+  private certPage = 0;
   private seen: boolean;
   private who: () => { level: number; trans: number };
   private sendCmd: (text: string) => void;
@@ -193,7 +209,9 @@ export class GuideWindow {
     this.seen = true;
     try { localStorage.setItem(GUIDE_SEEN_KEY, "1"); } catch { /* 存不了就算了，今次有效 */ }
   }
-  toggle() { this.open = !this.open; if (this.open) this.markSeen(); }
+  toggle() { this.open = !this.open; if (this.open) this.markSeen(); else this.removePetSearch(); }
+  private removePetSearch() { this.petSearch?.remove(); this.petSearch = null; }
+  private close() { this.close(); this.removePetSearch(); }
   /** 直接開傳送列表頁（左上快捷入口） */
   openTeleport() {
     this.section = GUIDE_SECTIONS.findIndex((s) => s.id === "teleport");
@@ -240,11 +258,13 @@ export class GuideWindow {
     GUIDE_SECTIONS.forEach((s, i) => {
       const ty = Y + 64 + i * 34, on = i === this.section;
       if (on) ui.box(X + 30, ty - 5, X + 150, ty + 21, "rgba(200,160,96,0.35)", true);
-      if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) this.section = i;
+      if (ui.text(X + 38, ty, on ? `【${s.title}】` : `　${s.title}`, on ? FONT.YELLOW : FONT.AQUA, `guide-tab${i}`)) { this.section = i; if (s.id !== "petguide") this.removePetSearch(); }
     });
     const s = GUIDE_SECTIONS[this.section];
     if (s.id === "leveling") { this.frameLeveling(ui); return; }
     if (s.id === "teleport") { this.frameTeleport(ui); return; }
+    if (s.id === "petguide") { this.framePetGuide(ui); return; }
+    if (s.id === "certificates") { this.frameCertificates(ui); return; }
     let cy = Y + 64;
     for (const line of s.lines) {
       for (const part of wrapGuideText(line, 27)) {
@@ -255,7 +275,7 @@ export class GuideWindow {
       cy += 6;
     }
     ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
-    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.open = false;
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
   }
 
   /** 練級頁：目前轉生/等級、按等級推薦地點（高亮）、一按傳送（服務端驗證） */
@@ -273,19 +293,19 @@ export class GuideWindow {
         on ? FONT.YELLOW : FONT.WHITE);
       if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-spot${i}`)) {
         this.sendCmd(`/levelspot ${i + 1}`);
-        this.open = false;
+        this.close();
       }
       cy += 26;
     });
     ui.text(X + 168, cy, LEVEL_SPOTS[rec].note, FONT.GRAY); cy += 24;
     if (ui.text(X + 168, cy, `【立即傳送：${LEVEL_SPOTS[rec].name}】`, FONT.YELLOW, "guide-spot-rec")) {
       this.sendCmd("/levelspot");
-      this.open = false;
+      this.close();
     }
     cy += 24;
     ui.text(X + 168, cy, "傳送冷卻30秒；隊長傳送全隊與陪練跟隨，戰鬥中不能傳送。", FONT.GRAY);
     ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
-    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.open = false;
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.close();
   }
   /** 傳送列表頁：城鎮／洞穴（只限入口層）／練功地點，一按傳送（服務端驗證） */
   private frameTeleport(ui: Ui) {
@@ -310,7 +330,7 @@ export class GuideWindow {
         if (on) ui.box(X + 162, cy - 4, X + W * 64 - 30, cy + 22, "rgba(200,140,40,0.35)", true);
         ui.text(X + 168, cy, `${spot.min}-${spot.max}級${on ? "【推薦】" : ""} ${spot.name}`, on ? FONT.YELLOW : FONT.WHITE);
         if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-tp-spot${i}`)) {
-          this.sendCmd(`/levelspot ${i + 1}`); this.open = false;
+          this.sendCmd(`/levelspot ${i + 1}`); this.close();
         }
         cy += 26;
       });
@@ -326,7 +346,7 @@ export class GuideWindow {
         ui.text(X + 168, cy, label.length + (d.note?.length ?? 0) <= 24 && d.note ? `${label} ${d.note}` : label,
           on ? FONT.YELLOW : FONT.WHITE);
         if (ui.text(X + W * 64 - 118, cy, "【傳送】", FONT.AQUA, `guide-tp-${d.id}`)) {
-          this.sendCmd(`/tp ${d.id}`); this.open = false;
+          this.sendCmd(`/tp ${d.id}`); this.close();
         }
         cy += 26;
       });
@@ -341,6 +361,57 @@ export class GuideWindow {
     }
     ui.text(X + 168, cy, "冷卻30秒；隊長傳送全隊與陪練跟隨。搜尋：/tp list 關鍵字", FONT.GRAY);
     ui.text(X + 36, Y + H * 48 - 44, "內容以遊戲內實際設定與公告為準。", FONT.GRAY);
-    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.open = false;
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "關　閉", FONT.AQUA, "guide-close")) this.close();
+  }
+  /** 可捉寵物頁：繁簡搜尋（名/地點）+ 分頁，每隻兩行（等級/難度 + 主要地點座標） */
+  private framePetGuide(ui: Ui) {
+    let cy = Y + 56;
+    ui.text(X + 168, cy, "共306种（302种遇得到，4种暂时遇不到）", FONT.AQUA, undefined, 16); cy += 28;
+    const canvas = document.getElementById("view") as HTMLCanvasElement | null;
+    if (canvas && !this.petSearch) {
+      this.petSearch = new InputBox(canvas, X + 172, cy + 3, 220, 20, { maxLength: 20, placeholder: "搜索宠物名或地点" });
+      this.petSearch.el.value = this.petQuery;
+      this.petSearch.el.addEventListener("keydown", (e) => e.stopPropagation());
+    } else this.petSearch?.setRect(X + 172, cy + 3, 220, 20);
+    ui.box(X + 168, cy, X + 396, cy + 26, "rgba(255,255,255,0.35)", false);
+    if (this.petSearch && this.petSearch.el.value !== this.petQuery) { this.petQuery = this.petSearch.el.value; this.petPage = 0; }
+    const list = filterPetGuide(this.petQuery);
+    const pages = Math.max(1, Math.ceil(list.length / PETGUIDE_PAGE));
+    this.petPage = Math.max(0, Math.min(this.petPage, pages - 1));
+    ui.text(X + 408, cy + 4, `${list.length}种`, FONT.GRAY);
+    cy += 34;
+    for (const entry of list.slice(this.petPage * PETGUIDE_PAGE, (this.petPage + 1) * PETGUIDE_PAGE)) {
+      const [head, loc] = petGuideLines(entry);
+      ui.text(X + 168, cy, head, entry.available ? FONT.YELLOW : FONT.GRAY); cy += 16;
+      for (const part of wrapGuideText(loc, 27)) { ui.text(X + 180, cy, part, FONT.WHITE); cy += 15; }
+      cy += 2;
+    }
+    if (!list.length) ui.text(X + 168, cy, "找不到，换个名字或地点试试。", FONT.GRAY);
+    cy = Y + H * 48 - 64;
+    if (ui.text(X + 168, cy, "【上一页】", FONT.AQUA, "guide-pet-prev")) this.petPage = Math.max(0, this.petPage - 1);
+    ui.text(X + 268, cy, `${this.petPage + 1}/${pages}`, FONT.WHITE);
+    if (ui.text(X + 328, cy, "【下一页】", FONT.AQUA, "guide-pet-next")) this.petPage = Math.min(pages - 1, this.petPage + 1);
+    ui.text(X + 36, Y + H * 48 - 44, "坐标为遇敌区范围；稀有度按队伍权重估算。", FONT.GRAY);
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
+  }
+  /** 騎證頁：拎得到／免證／未開放，分頁顯示 */
+  private frameCertificates(ui: Ui) {
+    let cy = Y + 56;
+    ui.text(X + 168, cy, "哪些骑证拿得到、怎样拿", FONT.AQUA, undefined, 16); cy += 30;
+    const wrapped = CERTIFICATE_LINES.flatMap((l) => [...wrapGuideText(l, 27), ""]);
+    const per = 17, pages = Math.max(1, Math.ceil(wrapped.length / per));
+    this.certPage = Math.max(0, Math.min(this.certPage, pages - 1));
+    for (const part of wrapped.slice(this.certPage * per, (this.certPage + 1) * per)) {
+      if (part) ui.text(X + 168, cy, part, part.startsWith("【") ? FONT.YELLOW : FONT.WHITE);
+      cy += 19;
+    }
+    cy = Y + H * 48 - 74;
+    if (pages > 1) {
+      if (ui.text(X + 168, cy, "【上一页】", FONT.AQUA, "guide-cert-prev")) this.certPage = Math.max(0, this.certPage - 1);
+      ui.text(X + 268, cy, `${this.certPage + 1}/${pages}`, FONT.WHITE);
+      if (ui.text(X + 328, cy, "【下一页】", FONT.AQUA, "guide-cert-next")) this.certPage = Math.min(pages - 1, this.certPage + 1);
+    }
+    ui.text(X + 36, Y + H * 48 - 44, "内容以游戏内实际设定与公告为准。", FONT.GRAY);
+    if (ui.text(X + W * 64 - 110, Y + H * 48 - 44, "关　闭", FONT.AQUA, "guide-close")) this.close();
   }
 }
