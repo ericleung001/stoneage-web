@@ -66,6 +66,15 @@ function slotPos(slot: number): [number, number] {
 
 const HIT_EVENT = (e: number) => e >= 10000 && e < 10200; // 10000-10199 都是命中帧记号（101xx 是第二套，damageSe 会减 100）
 
+/** 多段攻擊第 index 段（1 起）應顯示嘅數：用累計取整，總和等於封包總數，細傷害都唔會出現負數段。 */
+function segmentAmount(total: number, index: number, segments: number): number {
+  if (segments <= 1) return total;
+  const i = Math.max(1, Math.min(segments, index));
+  return Math.round(total * i / segments) - Math.round(total * (i - 1) / segments);
+}
+
+interface HitSegment { index: number; total: number; }
+
 /**
  * play_damage（oft.cpp 1097）：挨打的声音按攻击动画的命中帧记号（武器种类）：10000 空手 250、10001 爪 254、10002 斧 / 10003 棍 251、
  * 10004 枪 252、10005 弓 / 10006 投掷斧 没有、10007 咒术 254，其余 250；10100 以上（连击）先减 100。
@@ -119,16 +128,22 @@ class Fighter {
   reversed = false;      // 属性反转中（BR，头上 SPR_zokusei）
   private action = ANIM.STAND; private loop = true; private actAt = 0;
   private onHit: (() => void) | null = null; private hitDone = false;
-  // 多段攻击：第一段走 onHit 结算，后面每段只做演出（挨打音效 + 火花），不重复扣血
+  // 多段攻击：第一段走 onHit，後面每段走 onExtraHit；每段都彈分段數字同更新血條，總和等於封包傷害
   private onExtraHit: ((marker: number, isLast: boolean) => void) | null = null;
   private hitAt = new Set<number>();
   /** 当前动作是多段攻击（命中帧不止一个）：击退与倒地留到最后一段 */
   multiHit = false;
   /** 多段攻击的进度（0..1）：第几段命中，applyHit 按它把血条分摊着掉 */
   hitProgress = 0;
-  /** 被多段攻击打之前的目标 HP（分摊血条用，最后一段清掉） */
-  hitHpStart = 0;
-  /** 多段攻击的总段数（伤害数字按它分摊，最后一段补余数） */
+  /** 多段攻擊而家係第幾段（1 起） */
+  hitIndex = 0;
+  /** 被多段攻击打之前的目标 HP（分摊血条用，最后一段清掉；-1 表示未開始） */
+  hitHpStart = -1;
+  /** 多段攻擊前攻擊者 HP（反射／吸血分段更新用；-1 表示未開始） */
+  hitActorHpStart = -1;
+  /** 多段攻擊前騎寵 HP（騎寵分攤血條用；-1 表示未開始） */
+  hitRideHpStart = -1;
+  /** 多段攻击的总段数（伤害数字按它分摊，累計取整） */
   hitTotal = 1;
   private lastFrame = -1;
   private lastAct: AnimAction | null = null; // lastFrame 是哪个动作的
@@ -159,10 +174,37 @@ class Fighter {
   play(action: number, now: number, loop = false, onHit: (() => void) | null = null) {
     this.action = action; this.loop = loop; this.actAt = now; this.onHit = onHit; this.hitDone = false; this.lastFrame = -1;
     this.hitAt.clear(); this.onExtraHit = null; // 每次起新动作都重置多段命中的记账
+    this.multiHit = false; this.hitProgress = 0; this.hitIndex = 0; this.hitTotal = 1;
   }
 
-  /** 多段攻击的后续命中帧：只播挨打音效与火花，不动伤害（第一段仍由 play 的 onHit 结算） */
+  /** 多段攻击的后续命中帧：每段都結算分段顯示（第一段由 play 的 onHit 結算） */
   setExtraHit(fn: ((marker: number, isLast: boolean) => void) | null) { this.onExtraHit = fn; }
+
+  /** 處理去到 upto 為止未觸發嘅命中幀；高速／跳幀時一次過補齊，唔漏最後一段。 */
+  private processHitFrames(act: AnimAction, upto: number) {
+    if (!this.onHit) return;
+    const hitIdx: number[] = [];
+    for (let k = 0; k < act.frames.length; k++) if (HIT_EVENT(act.frames[k][3])) hitIdx.push(k);
+    this.multiHit = hitIdx.length > 1;
+    this.hitTotal = hitIdx.length || 1;
+    if (hitIdx.length === 0) {
+      if (upto >= act.frames.length - 1 && !this.hitDone) {
+        this.hitIndex = 1; this.hitProgress = 1; this.hitDone = true; this.onHit();
+      }
+      return;
+    }
+    const lastHit = hitIdx[hitIdx.length - 1];
+    for (let k = 0; k <= Math.min(upto, act.frames.length - 1); k++) {
+      const ev = act.frames[k][3];
+      if (!HIT_EVENT(ev) || this.hitAt.has(k)) continue;
+      this.hitAt.add(k);
+      this.hitMarker = ev;
+      this.hitIndex = hitIdx.indexOf(k) + 1;
+      this.hitProgress = this.hitIndex / hitIdx.length;
+      if (!this.hitDone) { this.hitDone = true; this.onHit(); }
+      else if (this.onExtraHit) this.onExtraHit(ev, k === lastHit);
+    }
+  }
 
   frame(assets: Assets, now: number): [number, number, number] | null {
     if (this.pauseAt) {
@@ -183,28 +225,12 @@ class Fighter {
     const ms = Math.max(1, act.ticks) * FRAME / (this.walkFast && this.action === ANIM.WALK ? 2 : 1)
       / (this.action === ANIM.STAND || this.action === ANIM.DEAD ? 1 : battleSpeed());
     let i = Math.max(0, Math.floor((now - this.actAt) / ms)); // 动作可能在本帧稍后才开始（actAt 略大于 now）
+    // 多段攻擊每段都結算分段數字／血條；跳幀或高速播完時補齊未觸發嘅命中幀。
+    if (this.onHit) this.processHitFrames(act, Math.min(i, act.frames.length - 1));
     if (i >= act.frames.length) {
-      if (this.onHit && !this.hitDone) { this.hitDone = true; this.onHit(); } // 没有命中帧的动作在结束时触发
       if (this.loop) i %= act.frames.length;
       else if (this.dead || this.action === ANIM.DEAD) i = act.frames.length - 1;
       else { this.play(ANIM.STAND, now, true); act = findAction(def, this.dir, ANIM.STAND)!; i = 0; }
-    } else if (this.onHit) {
-      // 多段攻击（帖拉所伊朵这类）：攻击动画里有好几个命中帧，第一段结算伤害，其余每段只放挨打音效与火花；
-      // 击退与倒地留到最后一段（multiHit 由命中帧个数决定），否则第一下就把人打飞、后面全是空动作
-      const hitIdx: number[] = [];
-      for (let k = 0; k < act.frames.length; k++) if (HIT_EVENT(act.frames[k][3])) hitIdx.push(k);
-      this.multiHit = hitIdx.length > 1;
-      const lastHit = hitIdx.length ? hitIdx[hitIdx.length - 1] : -1;
-      for (let k = 0; k <= i; k++) {
-        const ev = act.frames[k][3];
-        if (!HIT_EVENT(ev) || this.hitAt.has(k)) continue;
-        this.hitAt.add(k);
-        this.hitMarker = ev;
-        this.hitTotal = hitIdx.length || 1;
-        this.hitProgress = hitIdx.length ? (hitIdx.indexOf(k) + 1) / hitIdx.length : 1;
-        if (!this.hitDone) { this.hitDone = true; this.onHit(); }
-        else if (this.onExtraHit) this.onExtraHit(ev, k === lastHit);
-      }
     }
     // 帧事件 1..9999 是音效（pattern.cpp），这一帧刚变成当前帧时放；画面帧率比动画慢时会跳过几帧，跳过的帧上的音效也补放
     // （刚开始播或同一个动作里往前走才补；循环回头只放当前这帧）
@@ -967,7 +993,8 @@ export class BattleScreen {
       let hit = false, at = 0, ended = 0;
       const strike = (now: number) => {
         if (hit) return;
-        hit = true; this.applyHit(e, g ?? t, a, now);
+        hit = true;
+        this.applyHit(e, g ?? t, a, now, undefined, a.multiHit ? { index: Math.max(1, a.hitIndex), total: a.hitTotal } : undefined);
         if (e.damage > 0 || e.result === "vanish" || e.result === "absorb") a.freeze(now, (e.result === "critical" ? 32 : 8) * FRAME);
       };
       steps.push((now) => {
@@ -976,16 +1003,9 @@ export class BattleScreen {
           a.dir = dirToward(t.x - a.x, t.y - a.y);
           if (ghost && !ghost.gone) { ghost.dir = dirToward(t.x - ghost.x, t.y - ghost.y); ghost.play(ANIM.ATTACK, now); }
           a.play(ANIM.ATTACK, now, false, () => strike(this.vnow)); // 命中帧的时刻（不是这一步开始的时刻），否则挨打的动作一开始就已经播完
-          a.setExtraHit((mk, isLast) => {
-            const tg = g ?? t;
-            sfx(damageSe(mk), tg.x);
-            this.hitMark(tg, this.vnow, false, e.result === "critical"); // 会心的星星每段都要有
-            if (isLast) { // 最后一段才击退、击飞、倒地
-              // 补一次抖动：慢动作（slowUntil）靠 shakeUntil 算长度，不补的话多段攻击打死人没有慢放
-              tg.shakeUntil = this.vnow + (e.result === "critical" ? 32 : 8) * FRAME;
-              if (!e.fly && !e.guarded) this.knockback(tg, a, this.vnow, e.result === "critical", !!e.dead);
-              this.hitFinish(e, tg, a, this.vnow);
-            }
+          a.setExtraHit((mk) => {
+            // 後續每段照 applyHit 結算：分段數字、血條、騎寵分攤；最後一段先擊退／擊飛／倒地。
+            this.applyHit(e, g ?? t, a, this.vnow, damageSe(mk), { index: Math.max(1, a.hitIndex), total: Math.max(1, a.hitTotal) });
           });
         }
         if (!hit && now - at > 2500) strike(now); // 动画数据没到时也不能卡住
@@ -1136,7 +1156,17 @@ export class BattleScreen {
    * 结算一下的演出。hitSe 是挨打的声音：近战照攻击动画的命中帧记号（play_damage）；远程武器由飞行物自己放
    * （oft.cpp bow 12、axe_shadow / stone_shadow / boomerang 252），所以呼叫的地方另外给。
    */
-  private applyHit(e: BattleEvent, t: Fighter, a: Fighter, now: number, hitSe = damageSe(a.hitMarker)) {
+  private applyHit(e: BattleEvent, t: Fighter, a: Fighter, now: number, hitSe = damageSe(a.hitMarker), segment?: HitSegment) {
+    const segTotal = Math.max(1, segment?.total ?? 1);
+    const segIndex = Math.max(1, Math.min(segTotal, segment?.index ?? 1));
+    const seg = segTotal > 1 ? { index: segIndex, total: segTotal } : undefined;
+    const isLast = segIndex >= segTotal;
+    const progress = segIndex / segTotal;
+    const shownDamage = segmentAmount(e.damage, segIndex, segTotal);
+    if (seg && segIndex === 1) {
+      t.hitHpStart = t.hp;
+      a.hitActorHpStart = a.hp;
+    }
     switch (e.result) {
       case "dodge": {
         // 闪避：往攻击者的反方向一闪再回来（SE 8）；攻击者正站在面前，所以就是背着他退一步
@@ -1170,7 +1200,7 @@ export class BattleScreen {
         sfx(hitSe, t.x);
         this.animOnce(FX.ABSORB, t.x, t.y - 32, now);
         this.hitMark(t, now, false, false);
-        this.popup(t, now, { text: String(e.damage), color: FONT.GREEN });
+        if (shownDamage !== 0 || !seg) this.popup(t, now, { text: String(shownDamage), color: FONT.GREEN });
         t.shakeUntil = now + 8 * FRAME;
         break;
       case "reflect": {
@@ -1178,51 +1208,73 @@ export class BattleScreen {
         this.animOnce(FX.MIRROR, t.x, t.y - 32, now);
         sfx(hitSe, a.x);
         this.hitMark(a, now, false, false);
-        this.popup(a, now, { text: String(e.damage), color: FONT.RED });
-        if (e.actorRideHp > 0 || e.actorFall) this.applyMountHit(a, e.actorPetDamage, e.actorRideHp, e.actorFall, now);
-        a.play(ANIM.DAMAGE, now);
+        if (shownDamage !== 0 || !seg) this.popup(a, now, { text: String(shownDamage), color: FONT.RED });
+        if (e.actorRideHp > 0 || e.actorFall) this.applyMountHit(a, e.actorPetDamage, e.actorRideHp, e.actorFall, now, seg);
+        if (isLast) a.play(ANIM.DAMAGE, now); // 多段未打完唔好用受傷動作打斷攻擊動畫，否則後續段消失
         a.shakeUntil = now + 32 * FRAME;
-        if (e.actorHp <= 0) { a.dead = true; a.status = 0; a.dying = true; a.deadAt = 0; this.knockback(a, t, now, true, true); }
+        if (isLast && e.actorHp <= 0) { a.dead = true; a.status = 0; a.dying = true; a.deadAt = 0; this.knockback(a, t, now, true, true); }
         break;
       }
       default: {
         const crit = e.result === "critical";
         sfx(hitSe, t.x);
         this.hitMark(t, now, e.guarded, crit);
-        // 多段攻击时伤害数字也按段弹：每段弹总额的 1/N，最后一段补余数（总和不变）
-        const n = a.multiHit ? Math.max(1, a.hitTotal) : 1;
-        const shown = n > 1
-          ? (a.hitProgress >= 1 ? e.damage - Math.round(e.damage / n) * (n - 1) : Math.round(e.damage / n))
-          : e.damage;
-        this.popup(t, now, { text: String(shown), color: crit ? FONT.YELLOW : FONT.RED });
-        if (e.mpDamage > 0) this.popup(t, now, { text: String(e.mpDamage), color: FONT.YELLOW, dy: 14 });
+        // 多段攻擊每段都彈分段數字，累計取整令總和等於封包傷害。
+        if (shownDamage !== 0 || !seg) this.popup(t, now, { text: String(shownDamage), color: crit ? FONT.YELLOW : FONT.RED });
+        const shownMp = segmentAmount(e.mpDamage, segIndex, segTotal);
+        if (shownMp > 0) this.popup(t, now, { text: String(shownMp), color: FONT.YELLOW, dy: 14 });
         t.play(e.guarded ? ANIM.GUARD : ANIM.DAMAGE, now);
         // hit stop：原地抖 8 帧（会心 32），然后被击退 52.5 像素（会心 81）、停 16 帧再走回原位（oft.cpp case 10..14）
         t.shakeUntil = now + (crit ? 32 : 8) * FRAME;
-        // 多段攻击：击退与倒地留到最后一段（multiHit 时不在这里飞）
-        if (!a.multiHit && !e.fly && !e.guarded) this.knockback(t, a, now, crit, !!e.dead);
+        // 多段攻擊：擊退留到最後一段，唔好第一段就打飛目標。
+        if (isLast && !e.fly && !e.guarded) this.knockback(t, a, now, crit, !!e.dead);
       }
     }
-    if (a.multiHit && a.hitProgress > 0 && a.hitProgress < 1) {
-      // 多段攻击：血条按段数分摊着掉（最后一段直接用 e.hp），不然第一下就空血
-      if (!t.hitHpStart) t.hitHpStart = t.hp;
-      t.hp = Math.round(t.hitHpStart + (e.hp - t.hitHpStart) * a.hitProgress);
+    if (seg && !isLast) {
+      // 多段攻擊：血條按段數分攤住掉，最後一段直接用 e.hp。
+      if (t.hitHpStart < 0) t.hitHpStart = t.hp;
+      t.hp = Math.round(t.hitHpStart + (e.hp - t.hitHpStart) * progress);
     } else {
-      if (a.multiHit) { t.hitHpStart = 0; }
+      t.hitHpStart = -1;
       t.hp = e.hp; t.status = e.status;
     }
-    this.applyMountHit(t, e.petDamage, e.rideHp, e.fall, now);
-    if (e.actorHp > a.hp) this.popup(a, now, { text: String(e.actorHp - a.hp), color: FONT.GREEN });
-    a.hp = e.actorHp;
-    // 击飞与倒地：多段攻击留到最后一段（否则第一下就把人打飞、后面全是空动作）
-    if (!a.multiHit) this.hitFinish(e, t, a, now);
+    this.applyMountHit(t, e.petDamage, e.rideHp, e.fall, now, seg);
+    if (seg && !isLast) {
+      if (a.hitActorHpStart < 0) a.hitActorHpStart = a.hp;
+      const heal = segmentAmount(Math.max(0, e.actorHp - a.hitActorHpStart), segIndex, segTotal);
+      if (heal > 0) this.popup(a, now, { text: String(heal), color: FONT.GREEN });
+      a.hp = Math.round(a.hitActorHpStart + (e.actorHp - a.hitActorHpStart) * progress);
+    } else {
+      if (seg && a.hitActorHpStart >= 0) {
+        const heal = segmentAmount(Math.max(0, e.actorHp - a.hitActorHpStart), segIndex, segTotal);
+        if (heal > 0) this.popup(a, now, { text: String(heal), color: FONT.GREEN });
+      } else if (!seg && e.actorHp > a.hp) {
+        this.popup(a, now, { text: String(e.actorHp - a.hp), color: FONT.GREEN });
+      }
+      a.hitActorHpStart = -1;
+      a.hp = e.actorHp;
+    }
+    // 擊飛與倒地留到最後一段。
+    if (isLast) this.hitFinish(e, t, a, now);
   }
 
-  private applyMountHit(rider: Fighter, damage: number, hp: number, fall: boolean, now: number) {
+  private applyMountHit(rider: Fighter, damage: number, hp: number, fall: boolean, now: number, segment?: HitSegment) {
     if (rider.f.rideMaxHp <= 0 || rider.rideHp <= 0) return;
-    // BATTLE_DamageSub：骑宠分到的伤害（BH 的 p），骑宠 HP 到 0 就落马，换回人的形象
-    if (damage > 0) this.popup(rider, now, { text: String(damage), color: FONT.RED, dy: 25 });
-    rider.rideHp = fall ? 0 : hp;
+    const segTotal = Math.max(1, segment?.total ?? 1);
+    const segIndex = Math.max(1, Math.min(segTotal, segment?.index ?? 1));
+    const isLast = segIndex >= segTotal;
+    if (segment && segIndex === 1) rider.hitRideHpStart = rider.rideHp;
+    // BATTLE_DamageSub：騎寵分到嘅傷害都分段彈，血條同步分段掉；落馬留到最後一段。
+    const shown = segmentAmount(damage, segIndex, segTotal);
+    if (shown > 0) this.popup(rider, now, { text: String(shown), color: FONT.RED, dy: 25 });
+    const finalHp = fall ? 0 : hp;
+    if (segment && !isLast) {
+      if (rider.hitRideHpStart < 0) rider.hitRideHpStart = rider.rideHp;
+      rider.rideHp = Math.round(rider.hitRideHpStart + (finalHp - rider.hitRideHpStart) * segIndex / segTotal);
+      return;
+    }
+    rider.hitRideHpStart = -1;
+    rider.rideHp = finalHp;
     if (fall) {
       rider.f.sprite = rider.f.fallSprite;
       if (rider.f.slot === this.me) this.host.chat("你的座骑受伤过重，已退出战斗。", FONT.YELLOW);
