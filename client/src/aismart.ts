@@ -8,7 +8,7 @@
 //      再加上最凶的那个的一半（可能集中打一个人）。会被打死、或 HP 低于"补血"设定的百分比的，按缺多少与身份（自己 > 队友 > 宠物）排先后。
 //   2. 补血：两个人以上要补而且有补全体的精灵就补全体；否则挑够补满的最小的那个（精灵按 option 的回复量、道具按说明里的数字，肉优先）。
 //   3. 复活倒下的队友 / 宠物；解掉队友 / 宠物不能动的状态（麻、眠、石、障）或快被毒死的毒（精灵的 option 对得上状态才用）。
-//   4. MP 不够放最便宜的补血精灵时，有回复气力的道具就喝。
+//   4. MP 低于"补气"设定的百分比，或不够放最便宜的补血精灵时，有回复气力的道具就喝。
 //   5. 打不过（逃得掉的战斗）：自己会被打死又补不了血、或敌人两回合的伤害超过我方剩下的 HP 而我方两回合打不完，就逃跑。
 //   6. 进攻：普通攻击每个敌人、攻击精灵的每个范围（单人 / 一排 / 全体）各估一个值 =
 //      预计伤害（不超过对方剩下的 HP）+ 打得倒时加上它的威胁 × 2（少一个人打我们）+ 威胁 × 0.3（先打凶的）− 用掉的 MP 的代价。
@@ -21,7 +21,7 @@ import type { InvItem, PetSkill } from "./proto.gen.ts";
 import type { AiCommand, AiSettings, AiTarget } from "./ai.ts";
 
 export interface SmartFighter {
-  slot: number; name: string; hp: number; maxHp: number; mp: number; level: number; status: number; gone: boolean;
+  slot: number; name: string; hp: number; maxHp: number; mp: number; maxMp?: number; level: number; status: number; gone: boolean;
   rideHp?: number; rideMaxHp?: number; // 骑着的宠物（没骑为 0）：补血时连它一起算（回复会按缺的比例分给骑宠）
 }
 
@@ -189,13 +189,14 @@ export function smartChoose(s: AiSettings, c: SmartContext): AiCommand & { key: 
     }
   }
 
-  // 补气：MP 连最便宜的补血精灵都放不了
+  // 补气：MP 低于设定百分比，或连最便宜的补血精灵都放不了（后者是紧急规则，mpAt=0 也保留）
   if (!done) {
     const allHeals = c.inv.filter((it) => it.magicFunc === "MAGIC_Recovery" || it.magicFunc === "MAGIC_OtherRecovery");
     const cheapest = Math.min(...allHeals.map((m) => m.magicMp));
     // 只认真正回气力的道具（说明有「气力…回复」）；复活药「气绝回复」不是补气药，不能误喝
     const mpItem = items.find((it) => /气力[^。]*回复|回复[^。]*气力/.test(it.memo) && !it.memo.includes("气绝") && !it.memo.includes("耐久力"));
-    if (allHeals.length && meF.mp < cheapest && mpItem) send("item", me, mpItem.slot, "补气");
+    const belowPct = s.mpAt > 0 && (meF.maxMp ?? 0) > 0 && meF.mp < meF.maxMp! * s.mpAt / 100;
+    if (mpItem && (belowPct || allHeals.length && meF.mp < cheapest)) send("item", me, mpItem.slot, "补气");
   }
 
   // 进攻的候选：普通攻击与攻击精灵

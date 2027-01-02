@@ -1,5 +1,5 @@
 // 战斗设定窗口（系统窗口的"战斗设定"；原版 AI_SettingProc 的底图与箭头不再用）。战斗相关的开关全在这里：
-//   基本：自动战斗、快速战斗、自动遇敌、补血时机、打不过就逃跑；
+//   基本：自动战斗、快速战斗、自动遇敌、补血时机、补气时机、打不过就逃跑；
 //   人物：第一回合 / 之后每回合的行动（智能判断 / 普通攻击 / 防御 / 装备上的精灵）与对象，用精灵进攻；
 //   宠物：第一回合 / 之后每回合的行动（智能判断 / 出战宠物的技能，含攻击、防御）与对象；
 //   其他：自动抓宠、自动丢肉、恢复预设，下面写智能战斗每回合怎么打。
@@ -115,7 +115,7 @@ export class AiWindow {
     const ui = this.host.ui;
     const lx = x + 28, vx = x + 150;
     const lines = wrapPx(desc, INNER);
-    const h = 20 + lines.length * 17 + 5;
+    const h = 18 + lines.length * 15 + 3;
     if (ui.hitBox(x + 24, ry - 4, x + W * 64 - 24, ry + h - 6, `${id}-row`, false)) ui.bottomLine = desc;
     ui.text(lx, ry, label, opts.dim ? FONT.GRAY : FONT.WHITE);
     const vc = opts.dim ? FONT.GRAY : opts.color ?? FONT.YELLOW;
@@ -125,7 +125,7 @@ export class AiWindow {
       if (ui.text(vx + 20, ry, wrapPx(value, vw + 1, 1)[0] ?? value, vc, `${id}-val`)) step(1);
       if (ui.text(vx + 20 + vw + 8, ry, "▶", FONT.AQUA, `${id}-next`)) step(1);
     } else ui.text(vx + 20, ry, value, vc);
-    lines.forEach((l, i) => ui.text(lx, ry + 19 + i * 17, l, FONT.GRAY));
+    lines.forEach((l, i) => ui.text(lx, ry + 17 + i * 15, l, FONT.GRAY));
     return h;
   }
 
@@ -147,6 +147,9 @@ export class AiWindow {
     ry += this.row(x, ry, "ai-heal", "补血时机", `耐久力低于 ${s.healAt}％`,
       "自己、宠物或队友的 HP 低于这个比例、或预计会被打死，就先补血（肉优先，再挑够补满的精灵或道具）。",
       (d) => { s.healAt = Math.max(0, Math.min(100, s.healAt + 5 * d)); this.save(); });
+    ry += this.row(x, ry, "ai-mp", "补气时机", s.mpAt > 0 ? `气力低于 ${s.mpAt}％` : "只在不够补血时",
+      "自己的 MP 低于这个比例就喝气力药，与补血时机分开设定；设 0％ 只在 MP 不够放补血精灵时补气。",
+      (d) => { s.mpAt = Math.max(0, Math.min(100, s.mpAt + 5 * d)); this.save(); });
     ry += this.toggleRow(x, ry, "ai-esc", "打不过就逃跑", s.escape,
       "自己会被打死又补不了血、或两回合内打不完对方时逃跑（头目、任务战斗、决斗不逃）。", () => { s.escape = !s.escape; this.save(); });
   }
@@ -237,7 +240,7 @@ export class AiWindow {
     const lines = [
       "智能战斗每回合：",
       "· 估计敌人这回合的伤害，会被打死或低于补血比例的先补血（肉优先）",
-      "· 复活倒下的队友与宠物，解掉不能动的状态，MP 不够就喝回复气力的道具",
+      "· 复活倒下的队友与宠物，解掉不能动的状态；MP 低于补气比例或不够补血就喝气力药",
       "· 没有紧急的事就做\"人物 / 宠物\"页设定的行动；设成智能判断时，",
       "　对每个敌人、每个攻击精灵的范围各估一个值，挑最划算的打",
       "· 会记住每种敌人与每个技能的实际伤害（存在浏览器），越打越准",
