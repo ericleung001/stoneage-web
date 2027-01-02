@@ -1819,7 +1819,7 @@ export class BattleScreen {
     const s = this.host.aiSettings(), capturePlace = floor !== 500 || (gx >= 250 && gy >= 360);
     const sf = new Map<number, SmartFighter>();
     for (const [slot, a] of this.fighters) {
-      sf.set(slot, { slot, name: a.f.name, hp: a.dead ? 0 : a.hp, maxHp: a.f.maxHp, mp: a.mp, level: a.f.level, status: a.status, gone: a.gone || a.hidden,
+      sf.set(slot, { slot, name: a.f.name, hp: a.dead ? 0 : a.hp, maxHp: a.f.maxHp, mp: a.mp, maxMp: a.f.maxMp, level: a.f.level, status: a.status, gone: a.gone || a.hidden,
         rideHp: a.rideHp, rideMaxHp: a.f.rideMaxHp });
     }
     const cmd = smartChoose(s, {

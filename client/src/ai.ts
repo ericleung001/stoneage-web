@@ -2,7 +2,7 @@
 // 战斗一律由 aismart.ts 的智能战斗决定；这里只有设定的资料结构、预设值、读写（localStorage `sa.ai.<角色名>`）与旧格式的转换。
 //
 // 设定分两类：
-//   · 开关与数值：补血时机（HP 低于几 % 就补）、打不过就逃跑、用精灵进攻、自动抓宠、自动丢肉；
+//   · 开关与数值：补血时机与补气时机（HP / MP 各自低于几 % 就补）、打不过就逃跑、用精灵进攻、自动抓宠、自动丢肉；
 //   · 人物与宠物的行动计划：第一回合、之后每回合各一个 AiAction——"智能判断"交给 smartChoose，或固定普通攻击 / 防御 /
 //     某个精灵（人物，按名字找装备上的咒术）/ 某个技能（宠物，按名字找出战宠物的技能），加上对象（自己、宠物、主人、敌人、我方全体……，
 //     "自动"按精灵 / 技能的范围选）。补血、复活、解状态、逃跑这些紧急的事永远先做，固定的行动是"没事时做什么"。
@@ -19,6 +19,7 @@ export interface AiAction { kind: "auto" | "attack" | "guard" | "magic" | "skill
 export interface AiSettings {
   v: 2;
   healAt: number;      // 补血时机：HP 低于这个百分比就补（0..100，5 一格）
+  mpAt: number;        // 补气时机：MP 低于这个百分比就喝气力药（0..100，5 一格；0=只保留不够放补血精灵时补气）
   escape: boolean;     // 打不过就逃跑
   magic: boolean;      // 智能判断时攻击精灵也算进候选
   capture: boolean;    // 自动抓宠（只抓 1 级的，没有就逃跑）
@@ -32,7 +33,7 @@ export interface AiSettings {
 export const AUTO: AiAction = { kind: "auto", name: "", target: "auto" };
 
 export function defaultAi(): AiSettings {
-  return { v: 2, healAt: 30, escape: true, magic: true, capture: false, meat: false,
+  return { v: 2, healAt: 30, mpAt: 0, escape: true, magic: true, capture: false, meat: false,
     first: { ...AUTO }, then: { ...AUTO }, petFirst: { ...AUTO }, petThen: { ...AUTO } };
 }
 
@@ -51,7 +52,7 @@ export function loadAi(name: string): AiSettings {
     if (s.v === 2) {
       const n = (v: unknown, def: number) => typeof v === "number" && v >= 0 && v <= 100 ? Math.round(v / 5) * 5 : def;
       const b = (v: unknown, def: boolean) => typeof v === "boolean" ? v : def;
-      return { v: 2, healAt: n(s.healAt, d.healAt), escape: b(s.escape, d.escape), magic: b(s.magic, d.magic), capture: b(s.capture, d.capture),
+      return { v: 2, healAt: n(s.healAt, d.healAt), mpAt: n(s.mpAt, d.mpAt), escape: b(s.escape, d.escape), magic: b(s.magic, d.magic), capture: b(s.capture, d.capture),
         meat: b(s.meat, d.meat), first: action(s.first), then: action(s.then), petFirst: action(s.petFirst), petThen: action(s.petThen) };
     }
     // 旧格式（原版的 method / target / limit / other）：留下数值与开关，行动计划用预设
